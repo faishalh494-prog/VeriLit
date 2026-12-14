@@ -30,6 +30,10 @@
 - `22b2289` — M7 reproducible offline evaluation
 - `a83c17c` — M8 deployment readiness
 - `38e24b8` — M9 release documentation and screenshot assets
+- `39de2cb` — Reformulation, synthesis revision and runtime-budget acceptance fix
+- `6eb7944` — M7 human-review worksheet
+- `1e462f3433c409ab2821d42b64337143b5df6870` — Release CI workflow
+- `2e5fc18` — Final M0 preflight and handoff snapshot
 
 ## M6 — Premium Interface
 
