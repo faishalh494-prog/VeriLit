@@ -9,6 +9,20 @@
 
 **M5 — Independent Verification and Grounded Synthesis — COMPLETE**
 
+## M0 Preflight Close-Out
+
+**Status:** PARTIAL — external preflight evidence pending
+
+- Working branch: `release/verilit-a`
+- HEAD: `7802ad42cbd51bc0ff4a1a542fecb1eb0fc4df5a`
+- Baseline tag: `v0-citetrail` at `b8816d636a4a2629cf90ad5fe8861a2d244b3dbb`
+- Live IBM model/tool discovery: BLOCKED
+- Live IBM tool-schema chat: BLOCKED
+- OpenAlex Bearer smoke: NOT RUN
+- IBM Lite quota: BLOCKED
+- Bob sign-in: BLOCKED
+- No live provider calls or quota consumption occurred.
+
 ## Part 2 — Runtime and Reliability
 
 Part 2 implementation status is partially complete where live external acceptance remains pending.
