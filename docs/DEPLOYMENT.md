@@ -46,3 +46,11 @@ Remaining user action:
 2. Configure secrets.
 3. Deploy this branch.
 4. Verify the public URL and DEMO_MODE journey.
+
+## Current deployment status
+
+- Public URL: **NOT DEPLOYED**
+- Streamlit Community Cloud currently presented a sign-in requirement; no authenticated account
+  session was available in this execution environment.
+- Remaining action: sign in to an existing Streamlit Community Cloud account authorized to deploy
+  `faishalh494-prog/VeriLit`, then create the app and add secrets if live mode is requested.

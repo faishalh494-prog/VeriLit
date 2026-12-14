@@ -34,6 +34,8 @@ Live IBM/OpenAlex acceptance remains pending and was not attempted.
 - Added a reproducible offline evaluation runner and Wilson confidence helper.
 - Added a human-review CSV template that remains awaiting review.
 - Added Streamlit deployment readiness configuration and deployment instructions.
+- Streamlit Community Cloud sign-in was required; no authenticated account session was available,
+  so deployment was not attempted and no public URL was claimed.
 - Updated architecture, course mapping, security, README and handoff documentation.
 - Added editable Mermaid presentation diagrams.
 - Added native Watsonx tool-call parsing and tool-schema payload support.

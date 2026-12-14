@@ -21,7 +21,7 @@
 | M5 | Agents and orchestrator | Unit/integration suites | No | IMPLEMENTED / LIVE_PENDING |
 | M6 | Seven-section Streamlit UI | UI/browser review | No | IMPLEMENTED |
 | M7 | Offline evaluation harness | Evaluation runner/tests | No | IMPLEMENTED / HUMAN_REVIEW_PENDING |
-| M8 | Deployment readiness | Installation/startup verification | No | PREPARED / DEPLOYMENT_PENDING |
+| M8 | Deployment readiness | Installation/startup verification | No | BLOCKED / DEPLOYMENT_AUTH_REQUIRED |
 | M9 | Release docs/diagrams | Documentation checks | No | IMPLEMENTED |
 
 ## Local release commits
