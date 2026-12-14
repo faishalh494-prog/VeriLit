@@ -80,9 +80,10 @@ class GraniteResponse:
 
     generated_text: str
     model_id: str
-    input_token_count: int
-    generated_token_count: int
+    input_token_count: Optional[int]
+    generated_token_count: Optional[int]
     stop_reason: str
+    total_token_count: Optional[int] = None
 
 
 # ---------------------------------------------------------------------------
@@ -308,15 +309,29 @@ def _parse_chat_response(raw: dict[str, Any], model_id: str) -> GraniteResponse:
             f"Unexpected watsonx.ai chat response structure: {type(exc).__name__}."
         ) from None
 
-    usage = raw.get("usage") or {}
-    input_token_count: int = int(usage.get("prompt_tokens", 0))
-    generated_token_count: int = int(usage.get("completion_tokens", 0))
+    usage = raw.get("usage")
+    if not isinstance(usage, dict):
+        input_token_count = None
+        generated_token_count = None
+        total_token_count = None
+    else:
+        prompt = usage.get("prompt_tokens")
+        completion = usage.get("completion_tokens")
+        total = usage.get("total_tokens")
+        input_token_count = int(prompt) if isinstance(prompt, int) else None
+        generated_token_count = int(completion) if isinstance(completion, int) else None
+        total_token_count = int(total) if isinstance(total, int) else (
+            input_token_count + generated_token_count
+            if input_token_count is not None and generated_token_count is not None
+            else None
+        )
 
     return GraniteResponse(
         generated_text=content,
         model_id=model_id,
         input_token_count=input_token_count,
         generated_token_count=generated_token_count,
+        total_token_count=total_token_count,
         stop_reason=finish_reason,
     )
 

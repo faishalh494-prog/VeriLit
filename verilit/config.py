@@ -91,6 +91,9 @@ class Config:
     max_runs_per_session: int
     daily_run_cap: int
     run_token_budget: int
+    model_call_cap: int = 12
+    stage_step_cap: int = 20
+    elapsed_seconds: float = 300.0
 
     # Derived
     errors: list[str] = field(default_factory=list)

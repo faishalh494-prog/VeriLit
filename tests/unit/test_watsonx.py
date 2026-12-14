@@ -362,13 +362,13 @@ def test_parse_chat_response_extracts_usage():
     assert result.generated_token_count == 18
 
 
-def test_parse_chat_response_missing_usage_defaults_to_zero():
+def test_parse_chat_response_missing_usage_is_unknown():
     raw = {
         "choices": [{"message": {"content": "some text"}, "finish_reason": "stop"}]
     }
     result = _parse_chat_response(raw, FAKE_MODEL_ID)
-    assert result.input_token_count == 0
-    assert result.generated_token_count == 0
+    assert result.input_token_count is None
+    assert result.generated_token_count is None
 
 
 # ---------------------------------------------------------------------------

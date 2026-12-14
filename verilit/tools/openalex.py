@@ -22,6 +22,8 @@ No LLM calls.
 from __future__ import annotations
 
 import logging
+import random
+import time
 from typing import Optional
 
 import requests
@@ -38,6 +40,47 @@ MAX_RESULTS_LIMIT = 6
 _OPENALEX_WORKS_URL = "https://api.openalex.org/works"
 _DEFAULT_TIMEOUT = 20  # seconds
 _USER_AGENT = "VeriLit-ResearchAgent/1.0 (https://github.com/faishalh494-prog/VeriLit)"
+_ALLOWED_HOSTS = {"api.openalex.org"}
+_SELECT_FIELDS = (
+    "id,doi,title,publication_year,authorships,abstract_inverted_index,"
+    "cited_by_count,is_retracted,locations,primary_location,type"
+)
+
+
+class OpenAlexCircuitBreaker:
+    def __init__(self, failure_threshold: int = 3, open_seconds: float = 60.0,
+                 clock=time.monotonic) -> None:
+        self.failure_count = 0
+        self.failure_threshold = failure_threshold
+        self.open_seconds = open_seconds
+        self._opened_at: float | None = None
+        self._clock = clock
+
+    @property
+    def open(self) -> bool:
+        if self._opened_at is None:
+            return False
+        if self._clock() - self._opened_at >= self.open_seconds:
+            self._opened_at = None
+            self.failure_count = 0
+            return False
+        return True
+
+    def success(self) -> None:
+        self.failure_count = 0
+        self._opened_at = None
+
+    def failure(self) -> None:
+        self.failure_count += 1
+        if self.failure_count >= self.failure_threshold:
+            self._opened_at = self._clock()
+
+
+class DiscoveryResult(list):
+    def __init__(self, papers=None, *, partial=False, retried=0):
+        super().__init__(papers or [])
+        self.partial = partial
+        self.retried = retried
 
 
 # ---------------------------------------------------------------------------
@@ -97,6 +140,15 @@ def _parse_work(work: dict) -> Optional[PaperRecord]:
     abstract_text = reconstruct_abstract(work.get("abstract_inverted_index"))
 
     cited_by_count: int = int(work.get("cited_by_count") or 0)
+    is_retracted = bool(work.get("is_retracted", False))
+    work_type = str(work.get("type") or "").lower()
+    is_preprint = work_type in {"preprint", "posted-content"}
+    primary = work.get("primary_location") or {}
+    source = primary.get("source") or {}
+    source_type = str(source.get("type") or "").lower()
+    if source_type in {"repository"}:
+        is_preprint = True
+    source_url = primary.get("landing_page_url") or work.get("id")
 
     return PaperRecord(
         openalex_id=openalex_id,
@@ -106,6 +158,9 @@ def _parse_work(work: dict) -> Optional[PaperRecord]:
         year=year,
         abstract=abstract_text,
         cited_by_count=cited_by_count,
+        source_url=source_url,
+        is_retracted=is_retracted,
+        is_preprint=is_preprint,
     )
 
 
@@ -120,7 +175,11 @@ def discover_papers(
     max_results: int = MAX_RESULTS_LIMIT,
     registry: Optional[SourceRegistry] = None,
     timeout: int = _DEFAULT_TIMEOUT,
-) -> list[PaperRecord]:
+    max_search_calls: int = 6,
+    circuit_breaker: Optional[OpenAlexCircuitBreaker] = None,
+    sleep=time.sleep,
+    jitter=random.uniform,
+) -> DiscoveryResult:
     """
     Search OpenAlex for papers matching query and return a deduplicated list.
 
@@ -145,6 +204,11 @@ def discover_papers(
         registry = SourceRegistry()
 
     max_results = max(1, min(int(max_results), MAX_RESULTS_LIMIT))
+    if max_search_calls < 1:
+        raise RuntimeError("OpenAlex per-run search-call cap exhausted.")
+    breaker = circuit_breaker or OpenAlexCircuitBreaker()
+    if breaker.open:
+        raise RuntimeError("OpenAlex circuit breaker is open.")
 
     headers: dict[str, str] = {"User-Agent": _USER_AGENT}
     if api_key and api_key.strip():
@@ -153,48 +217,68 @@ def discover_papers(
     params: dict[str, object] = {
         "search": query,
         "per-page": max_results,
+        "filter": "is_retracted:false,has_abstract:true",
+        "select": _SELECT_FIELDS,
     }
+    url = _OPENALEX_WORKS_URL
+    from urllib.parse import urlparse
+    if urlparse(url).hostname not in _ALLOWED_HOSTS:
+        raise RuntimeError("OpenAlex host is not allowed.")
 
-    try:
-        resp = requests.get(
-            _OPENALEX_WORKS_URL,
-            params=params,
-            headers=headers,
-            timeout=timeout,
-        )
-        resp.raise_for_status()
-    except requests.HTTPError as exc:
-        import uuid
-        trace_id = uuid.uuid4().hex[:8]
-        logger.error(
-            "OpenAlex HTTP error [trace=%s] (%s): %s",
-            trace_id, type(exc).__name__, redact_text(str(exc)),
-        )
-        raise RuntimeError(
-            f"OpenAlex request failed with HTTP error (trace {trace_id})."
-        ) from None
-    except requests.RequestException as exc:
-        import uuid
-        trace_id = uuid.uuid4().hex[:8]
-        logger.error(
-            "OpenAlex network error [trace=%s] (%s): %s",
-            trace_id, type(exc).__name__, redact_text(str(exc)),
-        )
-        raise RuntimeError(
-            f"OpenAlex request failed with network error (trace {trace_id})."
-        ) from None
+    retried = 0
+    for attempt in range(3):
+        try:
+            resp = requests.get(
+                url,
+                params=params,
+                headers=headers,
+                timeout=(5, 20),
+            )
+            resp.raise_for_status()
+            breaker.success()
+            break
+        except requests.HTTPError as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            breaker.failure()
+            if status in (401, 403) or (status is not None and 400 <= status < 500 and status != 429):
+                raise RuntimeError("OpenAlex authentication or request failed.") from None
+            if status not in (429, 500, 502, 503, 504) or attempt >= 2:
+                raise RuntimeError("OpenAlex HTTP error.") from None
+            retry_after = getattr(getattr(exc, "response", None), "headers", {}).get("Retry-After")
+            delay = float(retry_after) if str(retry_after or "").isdigit() else 0.25 * (2 ** attempt) + jitter(0, 0.1)
+            retried += 1
+            sleep(delay)
+            continue
+        except requests.RequestException:
+            breaker.failure()
+            if attempt >= 2:
+                raise RuntimeError("OpenAlex network error.") from None
+            retried += 1
+            sleep(0.25 * (2 ** attempt) + jitter(0, 0.1))
+            continue
+    else:
+        raise RuntimeError("OpenAlex request failed after bounded retries.")
 
     try:
         data = resp.json()
     except Exception:  # noqa: BLE001
         raise RuntimeError("OpenAlex returned a non-JSON response.") from None
 
-    results: list[PaperRecord] = []
+    if not isinstance(data, dict) or not isinstance(data.get("results"), list):
+        raise RuntimeError("OpenAlex returned malformed response.")
+
+    results: DiscoveryResult = DiscoveryResult(partial=False, retried=retried)
+    meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+    meta_count = meta.get("count")
+    if isinstance(meta_count, int) and meta_count > max_results:
+        results.partial = True
     for work in data.get("results", []):
         if len(results) >= max_results:
             break
         paper = _parse_work(work)
         if paper is None:
+            continue
+        if paper.is_retracted:
             continue
         try:
             sid = stable_id(paper)

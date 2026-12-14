@@ -150,6 +150,7 @@ class GroundedSynthesizer:
         return LiteratureBrief(
             research_question=research_question,
             thematic_summary=summary[:4000],
+            overview=summary[:120],
             evidence_statements=statements,
             qualifications_and_limitations=limitation_text[:2000],
             approved_claim_count=approved_claim_count,

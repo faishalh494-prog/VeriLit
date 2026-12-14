@@ -55,20 +55,20 @@ def rejected():
 
 
 def test_supported_assessment():
-    client = MockClient('{"assessments":[{"id":0,"support":"FULLY_SUPPORTED","note":"Supported"}]}')
+    client = MockClient('{"assessments":[{"id":0,"support":"FULLY_SUPPORTED","support_fragment":"Caffeine improved attention","note":"Supported"}]}')
     assessments = SemanticJudge(client).assess([make_claim()], [accepted()])
     assert assessments[0].support == SemanticSupport.FULLY_SUPPORTED
     assert client.call_count == 1
 
 
 def test_partially_supported_assessment():
-    client = MockClient('{"assessments":[{"id":0,"support":"PARTIALLY_SUPPORTED"}]}')
+    client = MockClient('{"assessments":[{"id":0,"support":"PARTIALLY_SUPPORTED","support_fragment":"Caffeine improved attention"}]}')
     result = SemanticJudge(client).assess([make_claim()], [accepted()])
     assert result[0].support == SemanticSupport.PARTIALLY_SUPPORTED
 
 
 def test_not_supported_assessment():
-    client = MockClient('{"assessments":[{"id":0,"support":"NOT_SUPPORTED"}]}')
+    client = MockClient('{"assessments":[{"id":0,"support":"NOT_SUPPORTED","support_fragment":"Caffeine improved attention"}]}')
     result = SemanticJudge(client).assess([make_claim()], [accepted()])
     assert result[0].support == SemanticSupport.NOT_SUPPORTED
 

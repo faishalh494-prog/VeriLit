@@ -17,10 +17,11 @@ Built on IBM watsonx.ai (`ibm/granite-4-h-small`), IBM Cloud IAM, the OpenAlex W
 | Credential redaction utilities (`verilit/security/redact.py`) | ✅ M1 complete |
 | Dependency pinning and `.env.example` | ✅ M1 complete |
 | OpenAlex credential moved to Authorization header | ✅ M1 complete |
-| VeriLit multi-agent orchestrator | 🔲 Planned M2+ |
-| Deterministic evidence verifier | 🔲 Planned M2+ |
-| Planner / Reader / Judge / Synthesizer agents | 🔲 Planned M2+ |
-| VeriLit report renderer | 🔲 Planned M2+ |
+| VeriLit multi-agent orchestrator | ✅ M5 runtime implemented |
+| Deterministic evidence verifier | ✅ Implemented |
+| Planner / Reader / Judge / Synthesizer agents | ✅ Implemented; live availability unverified |
+| VeriLit report renderer | ✅ Structured LiteratureBrief |
+| DEMO_MODE fixture replay | ✅ Offline |
 
 ---
 
@@ -85,7 +86,7 @@ pytest tests/
 | `WATSONX_PROJECT_ID` | Live mode | — | watsonx.ai project ID |
 | `WATSONX_URL` | No | `https://us-south.ml.cloud.ibm.com` | watsonx.ai endpoint |
 | `WATSONX_MODEL_ID` | No | `ibm/granite-4-h-small` | Granite model ID |
-| `WATSONX_API_VERSION` | No | `2024-03-19` | API version string |
+| `WATSONX_API_VERSION` | No | `2025-10-25` | API version string |
 | `OPENALEX_API_KEY` | No | — | OpenAlex API key (polite pool) |
 | `CROSSREF_MAILTO` | No | — | Email for OpenAlex polite pool |
 | `DEMO_MODE` | No | `false` | Skip live credential checks |
@@ -123,7 +124,7 @@ VeriLit/
 - Verification quality depends on abstract completeness in OpenAlex.
 - The system does not guarantee zero hallucinations. The verifier flags unsupported claims; it does not eliminate all model errors.
 - OpenAlex covers a broad range of academic works. Coverage of any specific field may vary.
-- The VeriLit multi-agent pipeline is not yet implemented. The current operational application is CiteTrail (legacy).
+- The live IBM/OpenAlex and live model tool-calling behavior is not verified in this repository. DEMO_MODE replay is not a live result.
 
 ---
 

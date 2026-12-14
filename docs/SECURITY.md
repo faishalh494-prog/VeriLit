@@ -1,6 +1,6 @@
 # docs/SECURITY.md — VeriLit Security Model
 
-> Implementation details to be completed during M1.
+> Implemented controls reflect offline test coverage; live controls remain subject to live acceptance.
 
 ---
 
@@ -13,6 +13,11 @@
 | Credential exposure in logs/reports | `verilit/security/redact.py` |
 | Fabricated citations | Deterministic verifier (`verilit/verify/`) |
 | Unchecked model output | Structured output schemas + verifier gate |
+| Retrieved abstract prompt injection | Reusable heuristic scanner excludes suspected abstracts |
+| Malformed question or off-topic input | Question guard with fixed reason codes and safe hash diagnostics |
+| Unknown source markers | Trusted SourceRegistry resolution only |
+| Report sentence mixing | Sentence-level grounding and rejected-claim shingle checks |
+| OpenAlex host/key misuse | Allowed host list, Authorization header, strict response parsing |
 
 ## Credential Handling
 

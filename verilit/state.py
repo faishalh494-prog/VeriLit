@@ -79,6 +79,9 @@ class UsageMetadata(BaseModel):
     papers_retrieved: int = Field(default=0, ge=0)
     claims_extracted: int = Field(default=0, ge=0)
     claims_verified: int = Field(default=0, ge=0)
+    prompt_tokens: int | None = Field(default=None, ge=0)
+    completion_tokens: int | None = Field(default=None, ge=0)
+    per_role: dict[str, dict[str, int | None]] = Field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------

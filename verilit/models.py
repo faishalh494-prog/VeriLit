@@ -117,6 +117,7 @@ class PaperRecord(BaseModel):
     cited_by_count: int = Field(default=0, ge=0)
     source_url: Optional[str] = Field(default=None)
     is_retracted: bool = Field(default=False)
+    is_preprint: bool = Field(default=False)
     abstract_sha256: Optional[str] = Field(default=None, min_length=64, max_length=64)
     session_citation_id: Optional[str] = Field(default=None, pattern=r"S\d{3}")
 
@@ -249,10 +250,14 @@ class VerificationResult(BaseModel):
 
 class SemanticSupport(str, Enum):
     """Advisory semantic assessment from the Semantic Judge."""
-    FULLY_SUPPORTED    = "FULLY_SUPPORTED"
-    PARTIALLY_SUPPORTED = "PARTIALLY_SUPPORTED"
-    NOT_SUPPORTED      = "NOT_SUPPORTED"
-    NOT_ASSESSED       = "NOT_ASSESSED"
+    SUPPORTED = "supported"
+    FULLY_SUPPORTED = "supported"
+    PARTIAL = "partial"
+    PARTIALLY_SUPPORTED = "partial"
+    CONTRADICTED = "contradicted"
+    UNSUPPORTED = "unsupported"
+    NOT_SUPPORTED = "unsupported"
+    NOT_ASSESSED = "not_assessable"
 
 
 class SemanticAssessment(BaseModel):
@@ -267,6 +272,8 @@ class SemanticAssessment(BaseModel):
     support: SemanticSupport = Field(default=SemanticSupport.NOT_ASSESSED)
     judge_note: Optional[str] = Field(default=None, max_length=500)
     claim_id: Optional[str | int] = None
+    support_fragment: Optional[str] = Field(default=None, max_length=500)
+    reason: Optional[str] = Field(default=None, max_length=300)
 
 
 # ---------------------------------------------------------------------------
@@ -311,3 +318,9 @@ class LiteratureBrief(BaseModel):
     abstention_reason: Optional[str] = Field(default=None, max_length=500)
     approved_claim_count: int = Field(default=0, ge=0)
     total_candidate_count: int = Field(default=0, ge=0)
+    overview: Optional[str] = Field(default=None, max_length=120)
+    sub_question_summaries: list[dict] = Field(default_factory=list)
+    comparison_table: list[dict] = Field(default_factory=list)
+    agreements: list[str] = Field(default_factory=list)
+    differences: list[str] = Field(default_factory=list)
+    demo_mode: bool = Field(default=False)

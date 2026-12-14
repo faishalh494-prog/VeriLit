@@ -44,9 +44,14 @@ logger = logging.getLogger(__name__)
 
 _VALID_SUPPORT_VALUES = {
     "FULLY_SUPPORTED",
+    "supported",
     "PARTIALLY_SUPPORTED",
+    "partial",
     "NOT_SUPPORTED",
+    "unsupported",
+    "contradicted",
     "NOT_ASSESSED",
+    "not_assessable",
 }
 
 # ---------------------------------------------------------------------------
@@ -135,6 +140,7 @@ def _parse_judge_response(
     raw_text: str,
     n_claims: int,
     claim_texts: Optional[list[str]] = None,
+    evidence_spans: Optional[list[str]] = None,
 ) -> list[Optional[SemanticAssessment]]:
     """
     Parse the judge's JSON output into a list of SemanticAssessment.
@@ -191,14 +197,43 @@ def _parse_judge_response(
         seen_ids.add(raw_id)
 
         support_raw = item.get("support", "NOT_ASSESSED")
-        if support_raw not in _VALID_SUPPORT_VALUES:
-            support_raw = "NOT_ASSESSED"
+        support_map = {
+            "FULLY_SUPPORTED": "supported",
+            "supported": "supported",
+            "PARTIALLY_SUPPORTED": "partial",
+            "partial": "partial",
+            "contradicted": "contradicted",
+            "NOT_SUPPORTED": "unsupported",
+            "unsupported": "unsupported",
+            "NOT_ASSESSED": "not_assessable",
+            "not_assessable": "not_assessable",
+        }
+        normalized_support = support_map.get(support_raw)
+        if normalized_support is None:
+            normalized_support = "not_assessable"
+
+        fragment = item.get("support_fragment")
+        if not isinstance(fragment, str) or not fragment.strip():
+            normalized_support = "not_assessable"
+            fragment = None
+        else:
+            fragment = fragment.strip()
+            evidence = evidence_spans[raw_id] if evidence_spans and raw_id < len(evidence_spans) else None
+            if evidence is None or fragment not in evidence:
+                normalized_support = "not_assessable"
+                fragment = None
 
         note = item.get("note")
         if isinstance(note, str) and len(note) > 300:
             note = note[:300]
         elif not isinstance(note, str):
             note = None
+        reason = item.get("reason")
+        if isinstance(reason, str):
+            reason_words = reason.strip().split()
+            reason = " ".join(reason_words[:25]) if reason_words else None
+        else:
+            reason = None
 
         # We store a placeholder text since we don't re-embed claim text here.
         actual_text = (
@@ -208,8 +243,10 @@ def _parse_judge_response(
         )
         id_to_assessment[raw_id] = SemanticAssessment(
             claim_text=actual_text,
-            support=SemanticSupport(support_raw),
+            support=SemanticSupport(normalized_support),
             judge_note=note,
+            support_fragment=fragment,
+            reason=reason,
         )
 
     # Build result list; missing IDs default to NOT_ASSESSED.
@@ -321,6 +358,11 @@ class SemanticJudge:
                 raw_text,
                 len(accepted_pairs),
                 [claim.claim_text for _, claim in accepted_pairs],
+                [
+                    claim.evidence_span.span_text
+                    if claim.evidence_span is not None else ""
+                    for _, claim in accepted_pairs
+                ],
             )
         except JudgeValidationError as exc:
             logger.error(
@@ -333,5 +375,6 @@ class SemanticJudge:
         # Map batch results back to original claim indices.
         for local_id, (original_idx, _) in enumerate(accepted_pairs):
             assessments[original_idx] = batch_assessments[local_id]
+            assessments[original_idx].claim_id = claims[original_idx].claim_id
 
         return assessments

@@ -9,6 +9,22 @@
 
 **M5 — Independent Verification and Grounded Synthesis — COMPLETE**
 
+## Part 2 — Runtime and Reliability
+
+Part 2 implementation status is partially complete where live external acceptance remains pending.
+
+- OpenAlex client includes required filters, field selection, bounded retries, Retry-After support, host allowlisting and circuit-breaker state.
+- Question guard and abstract/claim injection scanning operate in the runtime pipeline.
+- Semantic Judge validates allowed labels and evidence-fragment substrings.
+- End-to-end `ResearchRequest` orchestration uses existing RunState transitions.
+- Trace, incident, usage, cache and runtime budget foundations are implemented.
+- DEMO_MODE fixture replay runs without live credentials or network calls.
+- Eight offline integration scenarios are covered.
+
+**Current verification:** `python -m pytest tests/unit/ -q` → `271 passed`; `python -m pytest tests/integration/ -q` → `9 passed`; `git diff --check` → clean.
+
+`LIVE_ACCEPTANCE_PENDING`: no live IBM/OpenAlex/ IAM smoke test or measured live token usage was performed.
+
 ## Part 1 Remediation — Core Evidence Integrity
 
 `864a288` was remediated for Blueprint v2 evidence-integrity findings.
