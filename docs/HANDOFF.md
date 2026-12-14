@@ -9,6 +9,17 @@
 
 **M5 — Independent Verification and Grounded Synthesis — COMPLETE**
 
+## M6 — Premium Interface
+
+Status: implementation complete; screenshot review performed with the integrated browser at desktop and narrow widths.
+
+- Replaced the legacy direct pipeline entry with the VeriLit seven-section workspace shell.
+- DEMO_MODE runs fixture-backed `Orchestrator.run_demo()` only and clearly labels output.
+- Live execution remains disabled when IBM credentials are unavailable.
+- Added Plan Trace, Sources, Claims & Evidence, Final Report, Verification Dashboard, Run Health and Downloads.
+- Added markdown/JSON exports from report data.
+- Added Streamlit UI tests and actual browser screenshots for desktop and narrow layouts.
+
 ## M0 Preflight Close-Out
 
 **Status:** PARTIAL — external preflight evidence pending

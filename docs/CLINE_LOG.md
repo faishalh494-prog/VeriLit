@@ -17,3 +17,13 @@ Validation:
 - Secret scan is to be verified without exposing secret values.
 
 Live IBM/OpenAlex acceptance remains pending and was not attempted.
+
+## M6 Interface — 14 December 2026
+
+- Implemented the premium VeriLit Streamlit workspace.
+- Added a UI-safe adapter backed by existing RunState and pipeline result fields.
+- Added the seven required product sections and fixture-backed DEMO_MODE entry.
+- Reviewed actual desktop and narrow screenshots with browser tooling.
+- Desktop screens reviewed: first screen, Sources, Claims & Evidence, Final Report and Verification Dashboard.
+- Narrow responsive layout reviewed at 390×844.
+- Live provider startup calls were not made.

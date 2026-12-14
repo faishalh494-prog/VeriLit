@@ -22,6 +22,10 @@ class M5PipelineResult:
     verification_results: list
     semantic_assessments: list
     validated: bool
+    run_state: Optional[RunState] = None
+    trace: Optional[ResearchTrace] = None
+    incidents: list = None
+    usage: Optional[object] = None
 
 
 class Orchestrator:
@@ -104,6 +108,7 @@ class Orchestrator:
                 continue
             safe_papers.append(paper)
         state.papers = safe_papers
+        state.usage.papers_retrieved = len(safe_papers)
 
         state.transition(RunStatus.READING)
         claims = []
@@ -144,6 +149,7 @@ class Orchestrator:
             else:
                 claims = list(state.claims)
         state.claims = claims
+        state.usage.claims_extracted = len(claims)
         trace.record("reading", "completed")
 
         state.transition(RunStatus.VERIFYING)
@@ -157,6 +163,7 @@ class Orchestrator:
             seen_ids.add(claim.claim_id)
         verification_results = self.verifier.verify_claims(claims)
         state.verification_results = verification_results
+        state.usage.claims_verified = len(verification_results)
         for claim, result in zip(claims, verification_results):
             result.claim_id = claim.claim_id
 
@@ -220,6 +227,9 @@ class Orchestrator:
             verification_results=verification_results,
             semantic_assessments=semantic_assessments,
             validated=final.valid,
+            run_state=state,
+            trace=trace,
+            incidents=[],
         )
 
     execute = run_research
@@ -229,6 +239,33 @@ class Orchestrator:
         from pathlib import Path
         from verilit.models import ResearchRequest
         from verilit.tools.openalex import _parse_work
+        from verilit.models import SemanticAssessment, SemanticSupport
+
+        class FixtureJudge:
+            def assess(self, claims, verification_results):
+                fixture = json.loads(
+                    (Path("tests") / "fixtures" / "granite" / "judge.json").read_text(encoding="utf-8")
+                )
+                assessments = []
+                for index, claim in enumerate(claims):
+                    item = next(
+                        (item for item in fixture.get("assessments", []) if item.get("id") == index),
+                        None,
+                    )
+                    support = (
+                        SemanticSupport(item["support"])
+                        if item and item.get("support") in {s.value for s in SemanticSupport}
+                        else SemanticSupport.NOT_ASSESSED
+                    )
+                    fragment = item.get("support_fragment") if item else None
+                    assessments.append(SemanticAssessment(
+                        claim_text=claim.claim_text,
+                        claim_id=claim.claim_id,
+                        support=support,
+                        support_fragment=fragment,
+                        reason=item.get("reason") if item else None,
+                    ))
+                return assessments
 
         fixture_dir = Path("tests") / "fixtures"
         openalex = json.loads(
@@ -242,6 +279,7 @@ class Orchestrator:
         for paper in papers:
             self.registry.register(paper)
         self.demo_mode = True
+        self.judge = FixtureJudge()
         result = self.run_research(ResearchRequest(question=question))
         result.brief.demo_mode = True
         return result
