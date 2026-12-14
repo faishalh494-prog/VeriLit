@@ -4,6 +4,74 @@
 
 ---
 
+## M3 — Granite Client + Research Planner | 2026-12-14
+
+### Objective
+
+Implement the two M3 core components:
+1. `verilit/llm/watsonx.py` — IBM watsonx.ai REST client for Granite model invocation.
+2. `verilit/agents/planner.py` — Research Planner agent converting a research question to a `SearchPlan`.
+
+### Work Performed
+
+**State check:** branch `release/verilit-a`, clean working tree, latest commit `ad5377b`.
+
+**Rebranding cleanup check:** `verilit/tools/openalex.py` `_USER_AGENT` already references the correct URL (`https://github.com/faishalh494-prog/VeriLit`). No change required.
+
+**SDK decision:** `ibm-watsonx-ai` SDK is not installed in this environment. Implemented the watsonx.ai client using `requests` (already pinned in `requirements.txt`) calling the IBM watsonx.ai REST API directly per official IBM documentation. No new production dependencies introduced.
+
+**`verilit/llm/watsonx.py`:**
+- `GraniteClient`: lazy, no network calls on construction. Accepts `api_key`, `project_id`, `base_url`, `model_id`, `api_version`.
+- `_fetch_iam_token()`: POST to `https://iam.cloud.ibm.com/identity/token` (form data, `grant_type=urn:ibm:params:oauth:grant-type:apikey`). Returns `access_token`. Raises `WatsonxAuthError` on 400/401/403; `WatsonxTransientError` on network/server errors.
+- `_call_generation()`: POST to `{base_url}/ml/v1/text/generation?version={api_version}`. Bearer token in `Authorization` header only. Raises typed exceptions per status code.
+- `_parse_response()`: Extracts `generated_text`, `stop_reason`, token counts from `results[0]`. Raises `WatsonxResponseError` on structure failures.
+- `generate()`: Orchestrates IAM + inference with one-retry loop for `WatsonxTransientError`. Non-retryable errors propagate immediately.
+- `client_from_config(cfg)`: Factory for production use.
+- API key and Bearer tokens never logged, never in URLs, never in exception messages.
+
+**`verilit/agents/planner.py`:**
+- `ResearchPlanner(client)`: Accepts any `LLMClient` protocol-compatible object (injectable mock or real `GraniteClient`).
+- `_build_prompt(question)`: JSON-encodes the research question before embedding — prevents prompt injection.
+- `_parse_and_validate(raw_text)`: Strips code fences; extracts JSON object; validates `queries` array: 1–3 items, non-empty `query_text`, case-insensitive duplicate rejection; Pydantic `SearchPlan`/`SearchQuery` validation.
+- `plan(request)`: One LLM call per request. Raises `PlannerClientError` on client failure; `PlannerValidationError` on bad output. Never fabricates a plan. Never calls OpenAlex.
+- Research question logged by type only; raw text never logged.
+
+### IBM watsonx.ai API Reference
+
+- **IAM token:** `POST https://iam.cloud.ibm.com/identity/token` with `Content-Type: application/x-www-form-urlencoded`, `grant_type=urn:ibm:params:oauth:grant-type:apikey`.
+- **Text generation:** `POST {url}/ml/v1/text/generation?version={version}` with `Authorization: Bearer {token}`, body `{model_id, project_id, input, parameters}`.
+- Ref: IBM watsonx.ai documentation — "Generating text" REST API.
+- **Model identifier used:** `ibm/granite-4-h-small` (configured in `config.py` default; not live-verified in M3).
+
+### Tests
+
+```
+pytest tests/unit/ -v
+140 passed in 2.04s
+```
+
+| New tests | File | Count |
+|---|---|---|
+| Granite REST client | test_watsonx.py | 38 |
+| Research Planner | test_planner.py | 28 |
+| **New total** | | **66 new** |
+| **Running total** | | **140/140 passed** |
+
+No live IBM network calls. No IBM Lite quota consumed.
+
+### Commits
+
+| Hash | Message |
+|---|---|
+| `[TBD]` | `feat(m3): add Granite-backed research planner` |
+
+### Known Issues
+
+- `ibm/granite-4-h-small` model identifier not live-verified in M3 (by design).
+- IAM token not cached between calls; will improve in a later milestone if needed.
+
+---
+
 ## M1 Corrections + Rebranding + M2 | 2026-12-14
 
 ### Objective

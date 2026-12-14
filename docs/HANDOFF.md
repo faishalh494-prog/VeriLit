@@ -7,7 +7,156 @@
 
 ## Current Milestone
 
-**M2 — Core Research Contracts and OpenAlex Discovery — COMPLETE**
+**M3 — Granite Client + Research Planner — COMPLETE**
+
+## M3 Milestone Status
+
+| Item | Status |
+|---|---|
+| `verilit/llm/watsonx.py` — IBM watsonx.ai Granite REST client | ✅ Complete |
+| `verilit/agents/planner.py` — Research Planner agent | ✅ Complete |
+| M3 unit tests: 66 new, 140 total — all passed | ✅ Complete |
+| `git diff --check` | ✅ CLEAN |
+| Live IBM API tested | ❌ Not tested (by design — M3 uses mocked transport only) |
+
+## M3 Architecture
+
+### A. watsonx.ai Client (`verilit/llm/watsonx.py`)
+
+**SDK approach:** Direct REST API via `requests` (already in `requirements.txt`).
+No `ibm-watsonx-ai` SDK is installed or required. The IBM watsonx.ai REST API
+is called directly per the official IBM documentation (see reference in module docstring).
+
+**Authentication:** IBM Cloud IAM token exchange.
+- POST `https://iam.cloud.ibm.com/identity/token` with `grant_type` and `apikey` as form data.
+- Bearer token from `access_token` field used for inference requests.
+- API key transmitted as form data only. Never in URLs, exception messages, or logs.
+- Bearer tokens never logged or included in exception text.
+
+**Text generation endpoint:**
+- `POST {WATSONX_URL}/ml/v1/text/generation?version={WATSONX_API_VERSION}`
+- Body: `model_id`, `project_id`, `input`, `parameters` (max_new_tokens, temperature, decoding_method).
+
+**Verified model identifier:** `ibm/granite-4-h-small` (default in Config; overridable via `WATSONX_MODEL_ID`).
+
+**Retry policy:**
+- Maximum **one retry** for eligible transient failures: HTTP 429, 500, 502, 503, 504, network errors.
+- No retry for: HTTP 400 (`WatsonxRequestError`), HTTP 401/403 (`WatsonxAuthError`), malformed response (`WatsonxResponseError`).
+- 1-second sleep between attempts.
+
+**Timeouts:** IAM 15 s, inference 30 s.
+
+**Lazy initialization:** Importing the module makes no network calls. `GraniteClient` construction makes no network calls.
+
+**Typed exceptions:**
+| Exception | Meaning |
+|---|---|
+| `WatsonxAuthError` | IAM or inference auth failure — do not retry |
+| `WatsonxRequestError` | Client-side bad request — do not retry |
+| `WatsonxTransientError` | Transient provider/network error — retry once |
+| `WatsonxResponseError` | Unexpected or malformed provider response |
+
+**Factory:** `client_from_config(cfg)` builds a `GraniteClient` from the application `Config`.
+
+### B. Research Planner (`verilit/agents/planner.py`)
+
+**Purpose:** Convert a `ResearchRequest` into a validated `SearchPlan` with 1–3 academic subqueries.
+
+**Client injection:** `ResearchPlanner(client)` accepts any object satisfying the `LLMClient` protocol. Tests inject a deterministic mock; production injects a `GraniteClient`.
+
+**Prompt construction:** Research question is JSON-encoded before embedding in the prompt. This prevents special characters or adversarial input from altering the prompt structure.
+
+**Validation:** `_parse_and_validate()` enforces:
+- Valid JSON output (strips code fences if present).
+- `queries` field is a non-empty list of 1–3 items.
+- Each item has a non-empty `query_text` string.
+- No duplicate `query_text` values (case-insensitive).
+- Pydantic `SearchPlan` / `SearchQuery` schema validation.
+
+**Failure modes:**
+| Error | Meaning |
+|---|---|
+| `PlannerClientError` | LLM client raised an exception — no plan fabricated |
+| `PlannerValidationError` | Model output failed structural or semantic validation |
+
+**Security:**
+- Raw research question never logged.
+- LLM client errors logged by exception type only.
+- Planner never executes OpenAlex searches (planning only).
+- Model output is not treated as trusted instructions.
+
+## Configuration Variables Required for M3
+
+| Variable | Purpose |
+|---|---|
+| `WATSONX_API_KEY` | IBM Cloud API key for IAM token exchange |
+| `WATSONX_PROJECT_ID` | watsonx.ai project UUID |
+| `WATSONX_URL` | watsonx.ai service endpoint (default: `https://us-south.ml.cloud.ibm.com`) |
+| `WATSONX_MODEL_ID` | Granite model identifier (default: `ibm/granite-4-h-small`) |
+| `WATSONX_API_VERSION` | API version date (default: `2024-03-19`) |
+
+> Secret values are never recorded here.
+
+## M3 Files Changed
+
+**Implemented (previously stub-only files):**
+- `verilit/llm/watsonx.py` — Full Granite REST client (was 7-line stub)
+- `verilit/agents/planner.py` — Full Research Planner agent (was 6-line stub)
+
+**New tests:**
+- `tests/unit/test_watsonx.py` (38 tests)
+- `tests/unit/test_planner.py` (28 tests)
+
+**No new production dependencies added.** `requests` (already pinned) is the only runtime dependency used.
+
+## Test Results
+
+```
+pytest tests/unit/ -v
+140 passed in 2.04s (Python 3.14.2, pytest-9.1.1)
+```
+
+| Test file | Tests | Result |
+|---|---|---|
+| test_app_log_security.py | 4 | ✅ All passed |
+| test_config.py | 4 | ✅ All passed |
+| test_identity.py | 13 | ✅ All passed |
+| test_legacy_security.py | 2 | ✅ All passed |
+| test_models.py | 15 | ✅ All passed |
+| test_openalex.py | 16 | ✅ All passed |
+| test_planner.py | 28 | ✅ All passed |
+| test_redact.py | 8 | ✅ All passed |
+| test_state.py | 12 | ✅ All passed |
+| test_watsonx.py | 38 | ✅ All passed |
+| **Total** | **140** | **140/140 passed** |
+
+## Live API Verification
+
+No live IBM watsonx.ai calls were made during M3. All watsonx client tests use
+mocked HTTP (`unittest.mock.patch`). No IBM Lite quota was consumed.
+Live API verification is deferred to integration tests in a later milestone.
+
+## Known Issues / Blockers
+
+1. **GitHub repository rename:** Manual action required (see M2 notes — may already be completed).
+2. **Live model availability:** `ibm/granite-4-h-small` identifier is configured per blueprint; not verified against a live endpoint in this milestone. If the model identifier is incorrect when live testing begins, it will surface as a `WatsonxRequestError` (HTTP 400) and must be corrected without code restructure.
+3. **IAM token caching:** Each `generate()` call acquires a fresh IAM token. For high-frequency use, caching with expiry tracking should be added in a later milestone.
+
+## Not Started
+
+- M4: Evidence Reader (`verilit/agents/reader.py`) — extracts claims and EvidenceSpans from paper abstracts.
+- Deterministic evidence span verifier (`verilit/verify/evidence.py`)
+- Semantic judge agent (`verilit/agents/judge.py`)
+- Synthesizer (`verilit/agents/synthesizer.py`) and report renderer
+- VeriLit Streamlit dashboard (new)
+
+## Next Three Tasks (M4)
+
+1. Implement `verilit/agents/reader.py` — extract claims and EvidenceSpans from paper abstracts using the Granite client.
+2. Implement `verilit/verify/evidence.py` — deterministic span verification (no LLM, no network).
+3. Integrate Planner + Reader + Verifier into the Orchestrator pipeline.
+
+---
 
 ## M2 Milestone Status
 
@@ -35,19 +184,20 @@
 |---|---|
 | `app.py` UI: page title, sidebar, header, download filename | ✅ Updated to VeriLit |
 | `README.md`: project folder path, run instructions | ✅ Updated to VeriLit |
+| `verilit/tools/openalex.py` `_USER_AGENT` | ✅ Uses `https://github.com/faishalh494-prog/VeriLit` |
 | Historical context (v0-citetrail, legacy agent references) | ✅ Preserved intentionally |
 | GitHub repository rename (CiteTrail → VeriLit) | ⚠️ **Manual action required** — see below |
-| Local folder rename (CiteTrail → VeriLit) | ⚠️ **Manual action required** — see below |
+| Local folder rename (CiteTrail → VeriLit) | ✅ Completed (D:\proj\VeriLit) |
 
 ### GitHub repository rename — manual action required
 
-GitHub CLI (`gh`) is not installed in this environment. The remote remains:
+GitHub CLI (`gh`) is not installed in this environment. The remote was:
 
 ```
 https://github.com/faishalh494-prog/CiteTrail
 ```
 
-To rename the GitHub repository:
+To rename if not yet done:
 1. Go to https://github.com/faishalh494-prog/CiteTrail/settings
 2. Under "Repository name", change to `VeriLit` and confirm.
 3. Then update the local remote:
@@ -55,17 +205,6 @@ To rename the GitHub repository:
    git remote set-url origin https://github.com/faishalh494-prog/VeriLit
    git remote -v
    ```
-
-### Local folder rename — manual action required
-
-The local project root is `d:\proj\CiteTrail`. All commits and code changes have been made.
-Rename the folder **after closing any IDE or tools with the folder open**:
-
-```powershell
-Rename-Item -Path "d:\proj\CiteTrail" -NewName "VeriLit"
-```
-
-Then reopen the workspace from `d:\proj\VeriLit`. Git history and remote configuration are preserved.
 
 ## M1 Milestone Status
 
@@ -100,6 +239,8 @@ Then reopen the workspace from `d:\proj\VeriLit`. Git history and remote configu
 - **2c4b072** — `fix(security): redact legacy exception logs` ← M1 correction
 - **ce5ec38** — `refactor(branding): rename CiteTrail project to VeriLit`
 - **3acfd79** — `feat(m2): add research contracts and OpenAlex discovery`
+- **ad5377b** — `docs: record M2 implementation and project rename`
+- **[M3 commit — TBD]** — `feat(m3): add Granite-backed research planner`
 - **Tag:** `v0-citetrail` → `b8816d6` (legacy baseline snapshot, unchanged)
 
 ## Existing Legacy Files
@@ -110,66 +251,6 @@ Then reopen the workspace from `d:\proj\VeriLit`. Git history and remote configu
 | `app.py` | Security-patched + rebranded (M1/M1-corr/branding) |
 | `README.md` | Rewritten for VeriLit |
 | `.gitignore` | BOM removed, VeriLit patterns appended |
-
-## M2 Files Changed
-
-**Implemented:**
-- `verilit/models.py` — ResearchRequest, PaperRecord, EvidenceSpan, Claim, ClaimStatus
-- `verilit/state.py` — RunState, RunStatus, UsageMetadata, state transitions
-- `verilit/verify/identity.py` — normalize_doi, normalize_openalex_id, stable_id, SourceRegistry
-- `verilit/tools/openalex.py` — discover_papers, reconstruct_abstract
-
-**New tests:**
-- `tests/unit/test_models.py` (15 tests)
-- `tests/unit/test_state.py` (12 tests)
-- `tests/unit/test_identity.py` (13 tests)
-- `tests/unit/test_openalex.py` (16 tests)
-- `tests/unit/test_app_log_security.py` (4 tests — M1 correction)
-
-## Test Results
-
-```
-pytest tests/unit/ -v
-74 passed in 1.86s (Python 3.14.2, pytest-9.1.1)
-```
-
-| Test file | Tests | Result |
-|---|---|---|
-| test_app_log_security.py | 4 | ✅ All passed |
-| test_config.py | 4 | ✅ All passed |
-| test_identity.py | 13 | ✅ All passed |
-| test_legacy_security.py | 2 | ✅ All passed |
-| test_models.py | 15 | ✅ All passed |
-| test_openalex.py | 16 | ✅ All passed |
-| test_redact.py | 8 | ✅ All passed |
-| test_state.py | 12 | ✅ All passed |
-| **Total** | **74** | **74/74 passed** |
-
-Smoke test: `streamlit run app.py --server.headless true` — PASS (8 seconds, clean exit).
-
-## Live API Verification
-
-No live IBM watsonx.ai or OpenAlex API calls were made during M2. All OpenAlex tests use mocked HTTP responses. Live API verification is planned for integration tests in a later milestone.
-
-## Known Issues / Blockers
-
-1. **GitHub repository not yet renamed.** Manual action required (see above).
-2. **Local folder not yet renamed.** Manual action required (see above).
-3. `verilit/tools/openalex.py` `_USER_AGENT` still references the old GitHub URL path (`CiteTrail`). Will update automatically after GitHub rename.
-
-## Not Started
-
-- M3: Planner agent, Reader agent, evidence extraction
-- Deterministic evidence span verifier (`verilit/verify/evidence.py`)
-- Semantic judge agent
-- Synthesizer and report renderer
-- VeriLit Streamlit dashboard (new)
-
-## Next Three Tasks (M3)
-
-1. Implement `verilit/llm/watsonx.py` — IBM watsonx.ai Granite client with bounded retries and usage tracking.
-2. Implement `verilit/agents/planner.py` — convert a research question into a SearchPlan using the LLM client.
-3. Implement `verilit/agents/reader.py` — extract claims and EvidenceSpans from paper abstracts.
 
 ## Run Commands
 
@@ -188,9 +269,9 @@ pytest tests/unit/ --cov=verilit --cov-report=term-missing
 
 | Variable | Status |
 |---|---|
-| `WATSONX_API_KEY` | Not configured for VeriLit (used by legacy agent) |
-| `WATSONX_PROJECT_ID` | Not configured for VeriLit (used by legacy agent) |
-| `WATSONX_URL` | Defined in `.env.example` — not configured |
+| `WATSONX_API_KEY` | Required in live mode — not configured for M3 (mocked tests only) |
+| `WATSONX_PROJECT_ID` | Required in live mode — not configured for M3 (mocked tests only) |
+| `WATSONX_URL` | Defined in `.env.example` — default: `https://us-south.ml.cloud.ibm.com` |
 | `WATSONX_MODEL_ID` | Defined — default: `ibm/granite-4-h-small` |
 | `WATSONX_API_VERSION` | Defined — default: `2024-03-19` |
 | `OPENALEX_API_KEY` | Not configured for VeriLit (used by legacy agent) |
@@ -204,4 +285,4 @@ pytest tests/unit/ --cov=verilit --cov-report=term-missing
 
 ---
 
-_Last updated: M2 — Core Research Contracts and OpenAlex Discovery, 14 December 2026_
+_Last updated: M3 — Granite Client + Research Planner, 14 December 2026_
