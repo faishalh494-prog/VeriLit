@@ -5,14 +5,28 @@ IBM watsonx.ai Runtime client for Granite model invocation.
 
 Authentication:
   IBM Cloud IAM: POST https://iam.cloud.ibm.com/identity/token
+  with form-encoded body: grant_type=urn:ibm:params:oauth:grant-type:apikey&apikey=<key>
   → access_token used as Bearer token for the watsonx.ai REST API.
 
-Text generation endpoint (non-deployed foundation model):
-  POST {WATSONX_URL}/ml/v1/text/generation?version={WATSONX_API_VERSION}
-  Body: { "model_id": str, "project_id": str, "input": str, "parameters": {...} }
+Text Chat endpoint (non-deployed foundation model):
+  POST {WATSONX_URL}/ml/v1/text/chat?version={WATSONX_API_VERSION}
+  Body: { "model_id": str, "project_id": str, "messages": [...], "max_tokens": int }
   Auth: Authorization: Bearer <iam_access_token>
 
-Ref: IBM watsonx.ai documentation — "Generating text" REST API.
+Request message format:
+  [{"role": "system", "content": str}, {"role": "user", "content": str}]
+
+Response structure:
+  {
+    "id": str,
+    "model_id": str,
+    "choices": [{"index": 0, "message": {"role": "assistant", "content": str},
+                 "finish_reason": str}],
+    "usage": {"prompt_tokens": int, "completion_tokens": int, "total_tokens": int}
+  }
+
+Ref: IBM watsonx.ai documentation — "Adding generative chat function to your
+applications with the chat API" (version date 2024-10-08 confirmed in docs).
 
 Design:
   - No SDK dependency; uses `requests` (already in requirements.txt).
@@ -45,11 +59,15 @@ _IAM_TOKEN_URL = "https://iam.cloud.ibm.com/identity/token"
 _IAM_GRANT_TYPE = "urn:ibm:params:oauth:grant-type:apikey"
 _IAM_TIMEOUT = 15          # seconds
 _INFERENCE_TIMEOUT = 30    # seconds
-_MAX_NEW_TOKENS = 512
-_TEMPERATURE = 0.2         # Low temperature for structured output
+_MAX_TOKENS = 512          # max_tokens for the chat endpoint
+_TEMPERATURE = 0           # Deterministic generation for structured output
+
+# API version confirmed in IBM watsonx.ai documentation for /ml/v1/text/chat.
+_CHAT_API_VERSION = "2024-10-08"
 
 # HTTP status codes eligible for a single retry.
 _RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
+
 
 # ---------------------------------------------------------------------------
 # Typed response
@@ -57,7 +75,7 @@ _RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 
 @dataclass(frozen=True)
 class GraniteResponse:
-    """Normalised response from a single Granite text generation call."""
+    """Normalised response from a single Granite chat call."""
 
     generated_text: str
     model_id: str
@@ -148,40 +166,40 @@ def _fetch_iam_token(api_key: str, timeout: int = _IAM_TIMEOUT) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Inference call
+# Chat inference call
 # ---------------------------------------------------------------------------
 
-def _call_generation(
+def _call_chat(
     *,
     base_url: str,
     api_version: str,
     bearer_token: str,
     model_id: str,
     project_id: str,
-    prompt: str,
-    max_new_tokens: int = _MAX_NEW_TOKENS,
+    messages: list[dict[str, Any]],
+    max_tokens: int = _MAX_TOKENS,
     timeout: int = _INFERENCE_TIMEOUT,
 ) -> dict[str, Any]:
     """
-    POST to /ml/v1/text/generation and return the parsed JSON body.
+    POST to /ml/v1/text/chat and return the parsed JSON body.
+
+    Endpoint documented at IBM watsonx.ai — "Adding generative chat function
+    to your applications with the chat API" (version 2024-10-08).
 
     Raises WatsonxAuthError on 401/403.
-    Raises WatsonxRequestError on 400 and other 4xx.
+    Raises WatsonxRequestError on 400 and other non-retryable 4xx.
     Raises WatsonxTransientError on 429, 5xx and network errors.
     Raises WatsonxResponseError on non-JSON or malformed response.
     Never logs the bearer_token value.
     """
-    url = f"{base_url.rstrip('/')}/ml/v1/text/generation"
+    url = f"{base_url.rstrip('/')}/ml/v1/text/chat"
     params = {"version": api_version}
     payload: dict[str, Any] = {
         "model_id": model_id,
         "project_id": project_id,
-        "input": prompt,
-        "parameters": {
-            "max_new_tokens": max_new_tokens,
-            "temperature": _TEMPERATURE,
-            "decoding_method": "greedy",
-        },
+        "messages": messages,
+        "max_tokens": max_tokens,
+        "temperature": _TEMPERATURE,
     }
 
     try:
@@ -221,7 +239,7 @@ def _call_generation(
             "watsonx.ai bad request (HTTP 400): %s", safe_body
         )
         raise WatsonxRequestError(
-            f"watsonx.ai returned HTTP 400 (bad request)."
+            "watsonx.ai returned HTTP 400 (bad request)."
         )
     if resp.status_code in _RETRYABLE_STATUS:
         raise WatsonxTransientError(
@@ -234,7 +252,7 @@ def _call_generation(
 
     try:
         return resp.json()
-    except ValueError as exc:
+    except ValueError:
         raise WatsonxResponseError(
             "watsonx.ai returned a non-JSON response."
         ) from None
@@ -244,37 +262,61 @@ def _call_generation(
 # Response normalisation
 # ---------------------------------------------------------------------------
 
-def _parse_response(raw: dict[str, Any], model_id: str) -> GraniteResponse:
+def _parse_chat_response(raw: dict[str, Any], model_id: str) -> GraniteResponse:
     """
-    Extract the generated text and usage metrics from the raw API JSON.
+    Extract the generated text and usage metrics from the chat API JSON response.
 
-    Raises WatsonxResponseError if required fields are absent or empty.
+    Expected structure (documented by IBM watsonx.ai):
+      {
+        "choices": [{"message": {"content": str}, "finish_reason": str}],
+        "usage": {"prompt_tokens": int, "completion_tokens": int}
+      }
+
+    Raises WatsonxResponseError if required fields are absent, wrong type, or empty.
     """
     try:
-        results = raw["results"]
-        if not isinstance(results, list) or not results:
+        choices = raw.get("choices")
+        if not isinstance(choices, list) or not choices:
             raise WatsonxResponseError(
-                "watsonx.ai response 'results' is missing or empty."
+                "watsonx.ai chat response 'choices' is missing or empty."
             )
-        first = results[0]
-        generated_text: str = first["generated_text"]
-        stop_reason: str = first.get("stop_reason", "unknown")
-        input_token_count: int = int(first.get("input_token_count", 0))
-        generated_token_count: int = int(first.get("generated_token_count", 0))
-    except (KeyError, TypeError, IndexError) as exc:
+        first_choice = choices[0]
+        if not isinstance(first_choice, dict):
+            raise WatsonxResponseError(
+                "watsonx.ai chat response choices[0] is not an object."
+            )
+        message = first_choice.get("message")
+        if not isinstance(message, dict):
+            raise WatsonxResponseError(
+                "watsonx.ai chat response choices[0].message is missing or not an object."
+            )
+        content = message.get("content")
+        if not isinstance(content, str):
+            raise WatsonxResponseError(
+                "watsonx.ai chat response choices[0].message.content is missing or not a string."
+            )
+        if not content:
+            raise WatsonxResponseError(
+                "watsonx.ai chat response choices[0].message.content is empty."
+            )
+        finish_reason: str = first_choice.get("finish_reason", "unknown")
+    except WatsonxResponseError:
+        raise
+    except (TypeError, KeyError, IndexError) as exc:
         raise WatsonxResponseError(
-            f"Unexpected watsonx.ai response structure: {type(exc).__name__}."
+            f"Unexpected watsonx.ai chat response structure: {type(exc).__name__}."
         ) from None
 
-    if not isinstance(generated_text, str):
-        raise WatsonxResponseError("generated_text is not a string.")
+    usage = raw.get("usage") or {}
+    input_token_count: int = int(usage.get("prompt_tokens", 0))
+    generated_token_count: int = int(usage.get("completion_tokens", 0))
 
     return GraniteResponse(
-        generated_text=generated_text,
+        generated_text=content,
         model_id=model_id,
         input_token_count=input_token_count,
         generated_token_count=generated_token_count,
-        stop_reason=stop_reason,
+        stop_reason=finish_reason,
     )
 
 
@@ -284,7 +326,7 @@ def _parse_response(raw: dict[str, Any], model_id: str) -> GraniteResponse:
 
 class GraniteClient:
     """
-    Minimal watsonx.ai client for Granite model text generation.
+    Minimal watsonx.ai client for Granite model text generation via the Chat API.
 
     Instantiation is cheap and makes no network calls.
     Call `generate()` to invoke the model.
@@ -295,7 +337,7 @@ class GraniteClient:
     project_id   : watsonx.ai project UUID.
     base_url     : watsonx.ai service URL (e.g. https://us-south.ml.cloud.ibm.com).
     model_id     : Granite model identifier (e.g. ibm/granite-4-h-small).
-    api_version  : API version date string (e.g. 2024-03-19).
+    api_version  : API version date string (e.g. 2024-10-08).
     """
 
     def __init__(
@@ -325,16 +367,24 @@ class GraniteClient:
         self,
         prompt: str,
         *,
-        max_new_tokens: int = _MAX_NEW_TOKENS,
+        max_new_tokens: int = _MAX_TOKENS,
+        system_prompt: Optional[str] = None,
     ) -> GraniteResponse:
         """
-        Generate text using the configured Granite model.
+        Generate text using the configured Granite model via the Text Chat API.
 
-        Acquires a fresh IAM token, calls the generation endpoint, and
+        Builds a messages list from the optional system_prompt and the user
+        prompt. Acquires a fresh IAM token, calls the chat endpoint, and
         returns a normalised GraniteResponse.
 
         Retries once on WatsonxTransientError. Does not retry on
         WatsonxAuthError, WatsonxRequestError, or WatsonxResponseError.
+
+        Parameters
+        ----------
+        prompt          : User-role message content (required, non-empty).
+        max_new_tokens  : Maximum completion tokens (default 512).
+        system_prompt   : Optional system-role message prepended to the conversation.
 
         Raises
         ------
@@ -346,22 +396,27 @@ class GraniteClient:
         if not prompt or not prompt.strip():
             raise ValueError("prompt must not be empty.")
 
+        messages: list[dict[str, Any]] = []
+        if system_prompt and system_prompt.strip():
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": prompt})
+
         attempt = 0
         last_error: Optional[Exception] = None
 
         while attempt < 2:
             try:
                 token = _fetch_iam_token(self._api_key)
-                raw = _call_generation(
+                raw = _call_chat(
                     base_url=self._base_url,
                     api_version=self._api_version,
                     bearer_token=token,
                     model_id=self._model_id,
                     project_id=self._project_id,
-                    prompt=prompt,
-                    max_new_tokens=max_new_tokens,
+                    messages=messages,
+                    max_tokens=max_new_tokens,
                 )
-                return _parse_response(raw, self._model_id)
+                return _parse_chat_response(raw, self._model_id)
 
             except WatsonxTransientError as exc:
                 last_error = exc
