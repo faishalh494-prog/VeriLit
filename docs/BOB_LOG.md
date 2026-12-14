@@ -1,98 +1,92 @@
 # docs/BOB_LOG.md — IBM Bob Engineering Log
 
 > Record AI-assisted engineering sessions here.
-> Log the session date, milestone, what was done, and any decisions or constraints noted.
 
 ---
 
-## M1 — Hardening and Reproducibility | 2026-12-14
+## M1 Corrections + Rebranding + M2 | 2026-12-14
 
 ### Objective
-Harden the repository for reproducibility: pin dependencies, implement the
-configuration module, implement credential redaction, apply a minimal legacy
-security patch, rewrite the README, and establish unit tests.
+1. Fix M0 file count discrepancy and M1 exception logging security gap.
+2. Rebrand active project files from CiteTrail to VeriLit.
+3. Implement M2: typed research contracts, run state machine, source identity registry, OpenAlex discovery client.
 
 ### Work Performed
 
-**State check:**
-- Branch: `release/verilit-a` ✅
-- Tag `v0-citetrail` → `b8816d6` ✅
-- M0 scaffold uncommitted (expected) — included in Commit 1 ✅
-- Python 3.14.2, all required packages already installed in environment
+**State check:** branch `release/verilit-a`, tag `v0-citetrail` → `b8816d6` confirmed.
 
-**A. Dependencies:**
-- Pinned: `requests==2.34.2`, `python-dotenv==1.1.1`, `streamlit==1.63.0`, `pydantic==2.13.5`
-- Dev pinned: `pytest==9.1.1`, `pytest-cov==6.2.1`
-- `.env.example` written with all 11 required variables, documented defaults, comments
+**M0 file count correction:**
+- Previous reports stated 51 new files in M0.
+- `git diff --name-only --diff-filter=A b8816d6 84fd75a` = **59 files added**.
+- Corrected in HANDOFF.md.
 
-**B. `.gitignore`:**
-- Removed UTF-8 BOM (was present from original file)
-- Preserved all original rules (`.env`, `.venv/`, `__pycache__/`, `*.pyc`)
-- Appended VeriLit-specific patterns
+**M1 security correction (app.py logging gap):**
+- `logging.error("Pipeline error [trace=%s]: %s", trace_id, exc)` could log raw exception text.
+- Fixed to `logging.error("... (%s): %s", trace_id, type(exc).__name__, redact_text(str(exc)))`.
+- Added `from verilit.security.redact import redact_text` to app.py.
+- 4 regression tests in `tests/unit/test_app_log_security.py`.
 
-**C. `verilit/config.py`:**
-- Typed `Config` dataclass (frozen)
-- Streamlit-secrets-first loading with environment variable fallback
-- Safe bool/int parsing with default fallback
-- Demo mode: loads without IBM/OpenAlex credentials
-- Live mode: validates required credentials, returns errors list (no exception)
-- Defaults: `WATSONX_URL`, `WATSONX_MODEL_ID`, `WATSONX_API_VERSION`, run limits
+**Rebranding (active files only):**
+- `app.py`: page title, sidebar title/caption, main header, download filename.
+- `README.md`: `cd CiteTrail` → `cd VeriLit`, folder path in structure, run section heading.
+- Historical context preserved (v0-citetrail, legacy agent references in test docstrings).
+- GitHub CLI not installed → GitHub rename is a manual action (see HANDOFF.md).
+- Local folder rename is a manual action (see HANDOFF.md).
 
-**D. `verilit/security/redact.py`:**
-- `redact_url()`: removes API key values from URL query parameters
-- `redact_bearer()`: removes Bearer token values from header/text strings
-- `redact_text()`: combines both for use on exception messages and log lines
-- No LLM calls, no network calls — pure regex
+**M2 — `verilit/models.py`:**
+- `ClaimStatus` enum: UNVERIFIED, SPAN_VERIFIED, SEMANTICALLY_SUPPORTED, SPAN_NOT_FOUND, CONTRADICTED, ABSTAIN.
+- `ResearchRequest`: validated question (10–2000 chars), max_papers (1–10).
+- `SearchQuery`, `SearchPlan`: planner output contracts.
+- `PaperRecord`: openalex_id required, all other fields Optional; no verification implied.
+- `EvidenceSpan`: verbatim source text, separate from claim_text.
+- `Claim`: starts UNVERIFIED; evidence_span is Optional.
 
-**E. Legacy security patch (`agent.py`):**
-- Removed `"api_key": OPENALEX_API_KEY` from URL query params
-- Added `"Authorization": f"Bearer {OPENALEX_API_KEY}"` to request headers
-- Wrapped `requests.get` / `raise_for_status()` in try/except
-- On error: redacts exception text, logs with trace ID, re-raises as plain `RuntimeError`
-- Imported `logging`, `uuid`, `redact_text` — no other changes
+**M2 — `verilit/state.py`:**
+- `RunStatus`: 8 states (PENDING → PLANNING → DISCOVERING → READING → VERIFYING → SYNTHESIZING → COMPLETE; any → ABORTED).
+- `RunState` Pydantic model: run_id (UUID hex), created_at, request, status, papers, claims, errors, warnings, usage.
+- `transition()`: enforces `_VALID_TRANSITIONS` table; terminal states reject all further transitions.
+- `UsageMetadata`: bounded counters (llm_call_count, total_tokens_used, papers_retrieved, claims_extracted, claims_verified).
 
-**F. Legacy security patch (`app.py`):**
-- Replaced `st.error(f"Pipeline error: {exc}")` with generic message + trace ID
-- Raw exception logged server-side only via `logging.error`
-- Imported `logging`, `uuid` — no other changes
+**M2 — `verilit/verify/identity.py`:**
+- `normalize_doi()`: strips resolver prefix, lowercases.
+- `normalize_openalex_id()`: strips URL prefix, uppercases W prefix.
+- `stable_id()`: DOI-first, OpenAlex ID fallback.
+- `SourceRegistry`: dict-backed; `register()` deduplicates; records title/year conflicts; similar titles alone do NOT merge records; registered ≠ verified.
 
-**G. `README.md`:**
-- Rewritten: accurate product description, what is/isn't implemented,
-  setup steps, env var table, limitations, no false claims
+**M2 — `verilit/tools/openalex.py`:**
+- `discover_papers()`: bounded search (max 6 papers/query), Authorization header only, explicit timeout.
+- `reconstruct_abstract()`: tolerates None, empty, malformed inverted indexes.
+- Error handling: `HTTPError` and `RequestException` caught, trace ID generated, `redact_text()` applied before logging, re-raised as `RuntimeError` with no credentials.
+- `_parse_work()`: returns None if openalex_id missing.
+- Results sliced to `max_results` after deduplication.
 
-**H. Tests:**
-- `tests/unit/test_redact.py`: 7 tests (URL key, Bearer, text, edge cases)
-- `tests/unit/test_config.py`: 4 tests (demo mode, missing live creds, int parsing, zero budget)
-- `tests/unit/test_legacy_security.py`: 2 tests (key not in params, 429 no key leak)
-- `tests/__init__.py`, `tests/unit/__init__.py` created for pytest imports
-
-### Test Results
+### Tests
 
 ```
 pytest tests/unit/ -v
-14 passed in 1.93s
+74 passed in 1.86s
 ```
 
-All 14 tests passed. No live IBM or OpenAlex quota consumed (mocked).
+| New tests | File | Count |
+|---|---|---|
+| Logging security regression | test_app_log_security.py | 4 |
+| Research contracts | test_models.py | 15 |
+| Run state machine | test_state.py | 12 |
+| Source identity | test_identity.py | 13 |
+| OpenAlex client | test_openalex.py | 16 |
+| **New total** | | **60 new** |
+| **Running total** | | **74/74 passed** |
 
-### Smoke Test
-
-```
-streamlit run app.py --server.headless true --server.port 8501
-```
-Process ran successfully for 8 seconds, terminated cleanly.
+Smoke test: `streamlit run app.py --server.headless true --server.port 8502` — PASS (8s).
+No live IBM or OpenAlex quota consumed.
 
 ### Commits
 
 | Hash | Message |
 |---|---|
-| `84fd75a` | `chore(m1): harden configuration and reproducibility` (61 files, M0+M1) |
-| `24e2387` | `fix(security): protect legacy OpenAlex credentials and errors` (2 files) |
-
-### Files Changed
-
-New: `verilit/config.py`, `verilit/security/redact.py`, `tests/unit/test_*.py` (×3), `tests/__init__.py`, `tests/unit/__init__.py`, all M0 scaffold files  
-Modified: `agent.py`, `app.py`, `README.md`, `.gitignore`, `.env.example`, `requirements.txt`, `requirements-dev.txt`
+| `2c4b072` | `fix(security): redact legacy exception logs` |
+| `ce5ec38` | `refactor(branding): rename CiteTrail project to VeriLit` |
+| `3acfd79` | `feat(m2): add research contracts and OpenAlex discovery` |
 
 ### Screenshots
 
@@ -100,24 +94,33 @@ No screenshots taken (server-side session, no browser UI captured).
 
 ### Known Issues
 
-None.
+- GitHub repository rename requires manual action (gh CLI not installed).
+- Local folder rename requires closing IDE first; steps in HANDOFF.md.
+
+---
+
+## M1 — Hardening and Reproducibility | 2026-12-14
+
+### Commits
+
+| Hash | Message |
+|---|---|
+| `84fd75a` | `chore(m1): harden configuration and reproducibility` (61 files, M0+M1) |
+| `24e2387` | `fix(security): protect legacy OpenAlex credentials and errors` (2 files) |
+| `4a26666` | `docs(m1): update handoff and Bob log for M1 completion` |
+
+### Test Results: 14/14 passed
+
+### Screenshots: None captured.
 
 ---
 
 ## M0 — Repository Scaffolding | 2026-12-14
 
-- Repository inspected: branch `main`, commit `b8816d6`, no uncommitted changes.
-- Legacy files confirmed: `agent.py`, `app.py`, `README.md`, `.gitignore` — all intact and untouched.
-- Tag `v0-citetrail` created at `b8816d6` to snapshot the CiteTrail legacy baseline.
-- Branch `release/verilit-a` created for all VeriLit development.
-- Complete folder architecture scaffolded per VeriLit Blueprint v2.
-- All Python packages initialised with `__init__.py`.
-- Empty directories marked with `.gitkeep`.
-- `AGENTS.md` project engineering rules created.
-- `docs/HANDOFF.md` initial project status recorded.
-- All `docs/` skeleton files created.
-- `.env.example`, `requirements.txt`, `requirements-dev.txt`, `LICENSE` created.
-- No application logic implemented. No secrets committed. No existing files modified.
-- M0 scaffold committed as part of M1 Commit 1 (remained uncommitted at M0 close).
+- Branch `release/verilit-a` created from `main` HEAD.
+- Tag `v0-citetrail` → `b8816d6` created (legacy baseline).
+- 59 files added in M0+M1 foundation commit `84fd75a` (count corrected from 51).
+- No application logic implemented in M0. No secrets committed.
+- M0 scaffold committed as part of M1 Commit 1.
 
 ---
