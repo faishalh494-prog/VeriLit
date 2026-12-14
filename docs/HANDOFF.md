@@ -52,7 +52,7 @@ Status: implementation complete; screenshot review performed with the integrated
 
 ## Final test evidence
 
-- Unit suite: `285 passed`
+- Unit suite: `286 passed`
 - Integration suite: `9 passed`
 - Offline M7 evaluation: `m7-v1`, 10 questions, 10/10 fixture reports locally accepted
 - Human claim-support precision: unknown

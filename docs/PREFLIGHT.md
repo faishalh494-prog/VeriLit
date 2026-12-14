@@ -2,14 +2,15 @@
 
 **Blueprint reference:** VeriLit — Final Engineering Blueprint v2, 14 December 2026
 
-**Record timestamp:** 2026-12-14
+**Record timestamp:** 2026-12-15
 
 ## Baseline and repository evidence
 
 | Item | Observed value |
 |---|---|
 | Working branch | `release/verilit-a` |
-| HEAD | `7802ad42cbd51bc0ff4a1a542fecb1eb0fc4df5a` |
+| HEAD before release commits | `552d308e4c597c686fd1c9046218bb58c3ed89ed` |
+| HEAD after acceptance commits | `1e462f3433c409ab2821d42b64337143b5df6870` (before this M0 documentation commit) |
 | Baseline tag | `v0-citetrail` |
 | Baseline tag commit | `b8816d636a4a2629cf90ad5fe8861a2d244b3dbb` |
 | Region | `us-south` |

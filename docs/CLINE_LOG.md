@@ -42,4 +42,6 @@ Live IBM/OpenAlex acceptance remains pending and was not attempted.
 - Added the ten-question offline M7 evaluation runner and machine-readable outputs.
 - Prepared Streamlit deployment configuration and deployment instructions.
 - Captured and reviewed desktop/narrow DEMO_MODE screenshots for all seven sections.
+- Corrected low-coverage reformulation, synthesis revision/fallback, run budget boundaries and explicit integration assertions.
+- Added 30-row human-review worksheet and CI workflow.
 - Verified pinned dependencies install in an isolated virtual environment and the app starts in DEMO_MODE.
