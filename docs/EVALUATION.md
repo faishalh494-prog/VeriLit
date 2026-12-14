@@ -19,4 +19,20 @@
 
 ---
 
-_Full evaluation design to be specified during the evaluation milestone._
+## Implemented Offline Evaluation
+
+Run:
+
+```powershell
+python -m eval.evaluate
+```
+
+The runner uses only committed fixtures and deterministic local processing. It does not call
+IBM watsonx.ai or OpenAlex. Unknown human-support and live-baseline metrics remain unknown.
+
+Outputs:
+
+- `eval/questions.json` — versioned evaluation questions
+- `eval/human_review_template.csv` — accepted-claim review template awaiting human review
+- `results/evaluation.json` — machine-readable offline metrics
+- `results/evaluation.md` — reproducible evaluation summary
