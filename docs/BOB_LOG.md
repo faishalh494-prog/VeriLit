@@ -66,7 +66,7 @@ No live IBM network calls. No IBM Lite quota consumed.
 | Hash | Message |
 |---|---|
 | `f061cd3` | `fix(m3): migrate Granite inference to text chat API` |
-| `[TBD]` | `feat(m4): add evidence reader with exact abstract spans` |
+| `0c60d66` | `feat(m4): add evidence reader with exact abstract spans` |
 
 ### Known Issues / Blockers
 

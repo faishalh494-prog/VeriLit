@@ -323,7 +323,7 @@ To rename if not yet done:
 - **ad5377b** — `docs: record M2 implementation and project rename`
 - **5005815** — `feat(m3): add Granite-backed research planner`
 - **f061cd3** — `fix(m3): migrate Granite inference to text chat API`
-- **[M4 commit — TBD]** — `feat(m4): add evidence reader with exact abstract spans`
+- **0c60d66** — `feat(m4): add evidence reader with exact abstract spans`
 - **Tag:** `v0-citetrail` → `b8816d6` (legacy baseline snapshot, unchanged)
 
 ## Existing Legacy Files
