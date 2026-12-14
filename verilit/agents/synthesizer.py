@@ -51,6 +51,7 @@ class GroundedSynthesizer:
         results: Optional[list[VerificationResult]] = None,
         assessments: Optional[list[SemanticAssessment]] = None,
         source_registry: Optional[SourceRegistry] = None,
+        revision_errors: Optional[list[str]] = None,
     ) -> LiteratureBrief:
         research_question = research_question or question
         approved_claims = approved_claims or claims or []

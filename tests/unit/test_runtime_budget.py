@@ -1,4 +1,4 @@
-from verilit.observability.usage import RuntimeBudget, UsageTracker
+from verilit.observability.usage import RunLimitTracker, RuntimeBudget, UsageTracker
 
 
 def test_runtime_budget_respects_model_call_boundary():
@@ -35,3 +35,10 @@ def test_usage_tracker_unknown_totals_are_unknown():
     assert aggregate.prompt_tokens is None
     assert aggregate.completion_tokens is None
     assert aggregate.total_tokens is None
+
+
+def test_session_and_daily_run_limits_cannot_be_bypassed():
+    tracker = RunLimitTracker(max_runs_per_session=1, daily_run_cap=1)
+    assert tracker.can_start()
+    tracker.record_run()
+    assert not tracker.can_start()

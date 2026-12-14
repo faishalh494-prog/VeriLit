@@ -55,11 +55,38 @@ class Orchestrator:
         self.demo_mode = demo_mode
         self.config = config
         self.session_id = session_id
+        self.run_limit_tracker = None
 
     def run_research(self, request: ResearchRequest) -> M5PipelineResult:
         state = RunState(request=request)
         trace = ResearchTrace()
         guard = guard_question(request.question)
+        if self.config is not None and self.run_limit_tracker is None:
+            from verilit.observability.usage import RunLimitTracker
+            self.run_limit_tracker = RunLimitTracker(
+                getattr(self.config, "max_runs_per_session", 3),
+                getattr(self.config, "daily_run_cap", 20),
+            )
+        if self.run_limit_tracker is not None and not self.run_limit_tracker.can_start():
+            state.transition(RunStatus.ABORTED)
+            from verilit.models import LiteratureBrief
+            brief = LiteratureBrief(
+                research_question=request.question,
+                thematic_summary="No live research run was started.",
+                overview="No live research run was started.",
+                is_abstention=True,
+                abstention_reason="QUOTA_LOW: session or daily run limit reached.",
+                demo_mode=self.demo_mode,
+            )
+            return M5PipelineResult(
+                brief, [], [], True,
+                run_state=state,
+                trace=trace,
+                incidents=[],
+            )
+        if self.run_limit_tracker is not None:
+            self.run_limit_tracker.record_run()
+        reformulation_count = 0
         if not self.demo_mode and self.config is not None:
             remaining = getattr(self.config, "run_token_budget", 0)
             if remaining < 15000:
@@ -117,6 +144,15 @@ class Orchestrator:
                     papers.extend(found)
                 except Exception:
                     continue
+            if len(papers) < 2 and reformulation_count == 0:
+                reformulation_count = 1
+                reformulated_query = f"{request.question} evidence study"
+                try:
+                    found = self.discover_fn(reformulated_query, registry=self.registry)
+                    papers.extend(found)
+                except Exception:
+                    pass
+                trace.record("coverage_reformulation", "attempted")
         elif self.demo_mode:
             from verilit.tools.openalex import reconstruct_abstract
             papers = [
@@ -239,8 +275,32 @@ class Orchestrator:
             verification_results=approved_results,
         )
         if not final.valid:
-            from verilit.verify.final import safe_abstention
-            brief = safe_abstention(request.question, "Final report validation failed.")
+            if hasattr(self.synthesizer, "synthesize"):
+                revision = self.synthesizer.synthesize(
+                    request.question,
+                    approved,
+                    approved_results,
+                    approved_assessments,
+                    self.registry,
+                    revision_errors=final.errors,
+                )
+                revised_final = self.final_validator.validate(
+                    revision,
+                    self.registry,
+                    {claim.claim_id for claim in approved},
+                    approved,
+                    rejected_claim_ids={
+                        claim.claim_id for claim, result in zip(claims, verification_results)
+                        if result.outcome != "ACCEPTED"
+                    },
+                    verification_results=approved_results,
+                )
+                if revised_final.valid:
+                    final = revised_final
+                    brief = revision
+            if not final.valid:
+                from verilit.verify.final import safe_abstention
+                brief = safe_abstention(request.question, "Final report validation failed.")
         brief.demo_mode = self.demo_mode
         state.literature_brief = brief
         trace.record("final_validation", "valid" if final.valid else "abstained")

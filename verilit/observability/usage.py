@@ -68,3 +68,21 @@ class RuntimeBudget:
         self.calls += calls
         self.steps += steps
         self.tokens += tokens
+
+
+class RunLimitTracker:
+    def __init__(self, max_runs_per_session: int, daily_run_cap: int) -> None:
+        self.max_runs_per_session = max_runs_per_session
+        self.daily_run_cap = daily_run_cap
+        self.session_runs = 0
+        self.daily_runs = 0
+
+    def can_start(self) -> bool:
+        return (
+            self.session_runs < self.max_runs_per_session
+            and self.daily_runs < self.daily_run_cap
+        )
+
+    def record_run(self) -> None:
+        self.session_runs += 1
+        self.daily_runs += 1

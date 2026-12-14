@@ -92,7 +92,8 @@ def test_low_coverage_one_reformulation_is_bounded():
     )
     result = orch.run_research(ResearchRequest(question="Does treatment improve outcomes in studies?"))
     assert len(searches) <= 2
-    assert result is not None
+    assert len(searches) == 2
+    assert searches[1].endswith("evidence study")
 
 
 def test_all_spans_rejected_produces_abstention():
@@ -107,6 +108,10 @@ def test_all_spans_rejected_produces_abstention():
     )
     result = orch.run_research(ResearchRequest(question="Does treatment improve outcomes in studies?"))
     assert result.brief.is_abstention
+    assert all(
+        verification.outcome == VerificationOutcome.REJECTED
+        for verification in result.verification_results
+    )
 
 
 class InvalidJudge:
@@ -153,7 +158,11 @@ def test_poisoned_abstract_excluded_before_reader():
 
 
 class InvalidSynthesizer:
+    def __init__(self):
+        self.call_count = 0
+
     def synthesize(self, *args, **kwargs):
+        self.call_count += 1
         from verilit.models import LiteratureBrief
         return LiteratureBrief(
             research_question="Does treatment improve outcomes in studies?",
@@ -165,15 +174,17 @@ class InvalidSynthesizer:
 def test_invalid_synthesizer_output_becomes_safe_abstention():
     registry = SourceRegistry()
     registry.register(paper())
+    synthesizer = InvalidSynthesizer()
     orch = Orchestrator(
         registry,
         reader=Reader([claim()]),
         discover_fn=lambda query, registry: [paper()],
-        synthesizer=InvalidSynthesizer(),
+        synthesizer=synthesizer,
     )
     result = orch.run_research(ResearchRequest(question="Does treatment improve outcomes in studies?"))
     assert result.brief.is_abstention
     assert not result.validated
+    assert synthesizer.call_count == 2
 
 
 def test_openalex_429_is_offline_and_partial():
@@ -191,18 +202,28 @@ def test_openalex_429_is_offline_and_partial():
     with patch("requests.get", return_value=response):
         with pytest.raises(RuntimeError):
             discover_papers("outcomes", sleep=lambda _: None, jitter=lambda _a, _b: 0)
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "0"
 
 
 def test_granite_no_tool_call_uses_fallback_query():
     from verilit.agents.planner import ResearchPlanner
 
     class NoToolClient:
-        def generate(self, prompt, **kwargs):
-            return type("Response", (), {"generated_text": '{"queries":[{"query_text":"treatment outcomes"}]}'})()
+        def __init__(self):
+            self.call_count = 0
 
-    planner = ResearchPlanner(NoToolClient())
-    plan = planner.plan(ResearchRequest(question="Does treatment improve outcomes in studies?"))
-    assert len(plan.queries) == 1
+        def generate(self, prompt, **kwargs):
+            self.call_count += 1
+            return type("Response", (), {"tool_calls": None})()
+
+    client = NoToolClient()
+    from verilit.agents.planner import PlannerValidationError
+    with pytest.raises(PlannerValidationError):
+        ResearchPlanner(client).plan_with_openalex_tool(
+            ResearchRequest(question="Does treatment improve outcomes in studies?")
+        )
+    assert client.call_count == 2
 
 
 def test_demo_mode_offline_replay():
