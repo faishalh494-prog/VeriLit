@@ -205,3 +205,35 @@ def test_discover_papers_respects_max_limit():
     # max_results=3 is requested; result must not exceed that or the hard cap
     assert len(papers) <= 3
     assert len(papers) <= MAX_RESULTS_LIMIT
+
+
+# ---------------------------------------------------------------------------
+# M2.1 — User-Agent branding verification
+# ---------------------------------------------------------------------------
+
+def test_user_agent_references_verilit_not_citetrail():
+    """
+    The active _USER_AGENT string must reference VeriLit, not the legacy CiteTrail name.
+    This confirms M2.1 rebranding — the User-Agent must not contain 'CiteTrail'.
+    """
+    from verilit.tools.openalex import _USER_AGENT
+    assert "CiteTrail" not in _USER_AGENT
+    assert "VeriLit" in _USER_AGENT
+
+
+def test_user_agent_references_correct_github_url():
+    """The User-Agent must contain the VeriLit GitHub repository URL."""
+    from verilit.tools.openalex import _USER_AGENT
+    assert "faishalh494-prog/VeriLit" in _USER_AGENT
+
+
+def test_user_agent_sent_in_discover_papers():
+    """discover_papers() must include the VeriLit User-Agent header in its HTTP request."""
+    works = [_make_work("W0000001", doi="10.1234/test")]
+    with mock.patch("requests.get", return_value=_mock_response(works)) as mock_get:
+        discover_papers("test query")
+
+    headers_sent = mock_get.call_args[1]["headers"]
+    ua = headers_sent.get("User-Agent", "")
+    assert "CiteTrail" not in ua
+    assert "VeriLit" in ua

@@ -10,7 +10,7 @@ Authentication:
 
 Text Chat endpoint (non-deployed foundation model):
   POST {WATSONX_URL}/ml/v1/text/chat?version={WATSONX_API_VERSION}
-  Body: { "model_id": str, "project_id": str, "messages": [...], "max_tokens": int }
+  Body: { "model_id": str, "project_id": str, "messages": [...], "max_completion_tokens": int }
   Auth: Authorization: Bearer <iam_access_token>
 
 Request message format:
@@ -26,7 +26,7 @@ Response structure:
   }
 
 Ref: IBM watsonx.ai documentation — "Adding generative chat function to your
-applications with the chat API" (version date 2024-10-08 confirmed in docs).
+applications with the chat API" (version 2025-10-25 used in Granite 4.0 examples).
 
 Design:
   - No SDK dependency; uses `requests` (already in requirements.txt).
@@ -59,11 +59,12 @@ _IAM_TOKEN_URL = "https://iam.cloud.ibm.com/identity/token"
 _IAM_GRANT_TYPE = "urn:ibm:params:oauth:grant-type:apikey"
 _IAM_TIMEOUT = 15          # seconds
 _INFERENCE_TIMEOUT = 30    # seconds
-_MAX_TOKENS = 512          # max_tokens for the chat endpoint
-_TEMPERATURE = 0           # Deterministic generation for structured output
+_MAX_COMPLETION_TOKENS = 512  # max_completion_tokens for the chat endpoint
+_TEMPERATURE = 0              # Deterministic generation for structured output
 
 # API version confirmed in IBM watsonx.ai documentation for /ml/v1/text/chat.
-_CHAT_API_VERSION = "2024-10-08"
+# 2025-10-25 is used in the official Granite 4.0 / reasoning-model examples.
+_CHAT_API_VERSION = "2025-10-25"
 
 # HTTP status codes eligible for a single retry.
 _RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
@@ -177,14 +178,14 @@ def _call_chat(
     model_id: str,
     project_id: str,
     messages: list[dict[str, Any]],
-    max_tokens: int = _MAX_TOKENS,
+    max_completion_tokens: int = _MAX_COMPLETION_TOKENS,
     timeout: int = _INFERENCE_TIMEOUT,
 ) -> dict[str, Any]:
     """
     POST to /ml/v1/text/chat and return the parsed JSON body.
 
     Endpoint documented at IBM watsonx.ai — "Adding generative chat function
-    to your applications with the chat API" (version 2024-10-08).
+    to your applications with the chat API" (version 2025-10-25).
 
     Raises WatsonxAuthError on 401/403.
     Raises WatsonxRequestError on 400 and other non-retryable 4xx.
@@ -198,7 +199,7 @@ def _call_chat(
         "model_id": model_id,
         "project_id": project_id,
         "messages": messages,
-        "max_tokens": max_tokens,
+        "max_completion_tokens": max_completion_tokens,
         "temperature": _TEMPERATURE,
     }
 
@@ -367,7 +368,7 @@ class GraniteClient:
         self,
         prompt: str,
         *,
-        max_new_tokens: int = _MAX_TOKENS,
+        max_new_tokens: int = _MAX_COMPLETION_TOKENS,
         system_prompt: Optional[str] = None,
     ) -> GraniteResponse:
         """
@@ -383,7 +384,7 @@ class GraniteClient:
         Parameters
         ----------
         prompt          : User-role message content (required, non-empty).
-        max_new_tokens  : Maximum completion tokens (default 512).
+        max_new_tokens  : Maximum completion tokens sent as max_completion_tokens (default 512).
         system_prompt   : Optional system-role message prepended to the conversation.
 
         Raises
@@ -414,7 +415,7 @@ class GraniteClient:
                     model_id=self._model_id,
                     project_id=self._project_id,
                     messages=messages,
-                    max_tokens=max_new_tokens,
+                    max_completion_tokens=max_new_tokens,
                 )
                 return _parse_chat_response(raw, self._model_id)
 

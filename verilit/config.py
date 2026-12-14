@@ -123,7 +123,7 @@ def load_config() -> Config:
         watsonx_project_id=_get("WATSONX_PROJECT_ID") or None,
         watsonx_url=_get("WATSONX_URL", "https://us-south.ml.cloud.ibm.com"),
         watsonx_model_id=_get("WATSONX_MODEL_ID", "ibm/granite-4-h-small"),
-        watsonx_api_version=_get("WATSONX_API_VERSION", "2024-03-19"),
+        watsonx_api_version=_get("WATSONX_API_VERSION", "2025-10-25"),
         openalex_api_key=_get("OPENALEX_API_KEY") or None,
         crossref_mailto=_get("CROSSREF_MAILTO") or None,
         demo_mode=demo_mode,

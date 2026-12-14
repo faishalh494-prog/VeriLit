@@ -1,7 +1,7 @@
 """
 tests/unit/test_watsonx.py
 
-Unit tests for verilit/llm/watsonx.py — Text Chat API (M3.1 migration).
+Unit tests for verilit/llm/watsonx.py — Text Chat API (M3.2 final correction).
 
 All tests use mocked HTTP (unittest.mock.patch) — no real IBM network calls,
 no IBM quota consumed.
@@ -10,11 +10,14 @@ Coverage:
   - Module import makes no network calls.
   - GraniteClient construction: valid, missing credentials.
   - generate() sends request to /ml/v1/text/chat endpoint.
-  - generate() includes correct version query parameter (2024-10-08).
+  - generate() includes correct version query parameter (2025-10-25).
   - generate() sends correct model_id, project_id and messages.
   - generate() builds messages from prompt (and optional system_prompt).
   - Successful generate(): extracts choices[0].message.content.
   - Successful generate(): extracts usage.prompt_tokens, usage.completion_tokens.
+  - max_completion_tokens is present in request body.
+  - max_tokens is NOT present in request body.
+  - _CHAT_API_VERSION constant is 2025-10-25.
   - IAM token: form data contains grant_type and apikey (not in URL).
   - IAM 400/401/403 → WatsonxAuthError (not retried).
   - IAM server error → WatsonxTransientError → one retry.
@@ -55,6 +58,7 @@ from verilit.llm.watsonx import (
     _call_chat,
     _parse_chat_response,
     client_from_config,
+    _CHAT_API_VERSION,
 )
 
 
@@ -66,7 +70,7 @@ FAKE_API_KEY = "fake-api-key-for-testing"
 FAKE_PROJECT_ID = "fake-project-id-1234"
 FAKE_BASE_URL = "https://us-south.ml.cloud.ibm.com"
 FAKE_MODEL_ID = "ibm/granite-4-h-small"
-FAKE_API_VERSION = "2024-10-08"
+FAKE_API_VERSION = "2025-10-25"
 FAKE_IAM_TOKEN = "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.fake.token"
 
 # Canonical chat API response (documented IBM response structure).
@@ -214,8 +218,13 @@ def test_call_chat_hits_correct_path():
 
 
 # ---------------------------------------------------------------------------
-# 4. Correct version query parameter
+# 4. Correct version query parameter and _CHAT_API_VERSION constant
 # ---------------------------------------------------------------------------
+
+def test_chat_api_version_constant_is_2025_10_25():
+    """_CHAT_API_VERSION must equal 2025-10-25 (Granite 4.0 documented value)."""
+    assert _CHAT_API_VERSION == "2025-10-25"
+
 
 def test_generate_sends_correct_version_param():
     gen_resp = _mock_response(200, VALID_CHAT_RESPONSE)
@@ -251,7 +260,8 @@ def test_call_chat_sends_correct_body_fields():
     assert body["model_id"] == FAKE_MODEL_ID
     assert body["project_id"] == FAKE_PROJECT_ID
     assert body["messages"] == FAKE_MESSAGES
-    assert "max_tokens" in body
+    assert "max_completion_tokens" in body
+    assert "max_tokens" not in body
 
 
 def test_generate_builds_user_message():

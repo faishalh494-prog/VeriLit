@@ -52,7 +52,8 @@ logger = logging.getLogger(__name__)
 
 _MAX_PAPERS_PER_BATCH = 6
 _MAX_CLAIMS_PER_PAPER = 5
-_MIN_ABSTRACT_LENGTH = 20   # abstracts shorter than this are treated as unusable
+# No minimum abstract length threshold: any non-empty, non-whitespace abstract
+# is eligible for extraction. The model returns zero claims if insufficient.
 
 
 # ---------------------------------------------------------------------------
@@ -101,16 +102,21 @@ class PaperReadResult:
     """
     Outcome of reading one paper.
 
-    claims   : Successfully extracted and span-anchored Claim objects.
-    skipped  : True if the paper was skipped (no abstract / too short).
-    error    : Non-empty if reading failed; None if successful or skipped.
-    paper_id : The openalex_id of the paper this result describes.
+    paper_id             : The openalex_id of the paper this result describes.
+    claims               : Successfully extracted and span-anchored Claim objects.
+    skipped              : True if the paper was skipped (no abstract / empty).
+    error                : Non-empty if reading failed; None if successful or skipped.
+    rejected_quotes_count: Number of model-suggested quotes rejected because they
+                           were not exact substrings of the original abstract.
+                           Incremented per rejected candidate; accepted claims are
+                           not counted. Raw rejected quotes are never logged.
     """
 
     paper_id: str
     claims: list[Claim]
     skipped: bool = False
     error: Optional[str] = None
+    rejected_quotes_count: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -337,8 +343,9 @@ class EvidenceReader:
         """
         abstract = paper.abstract
 
-        # Abstain immediately for missing or inadequate abstracts.
-        if not abstract or len(abstract.strip()) < _MIN_ABSTRACT_LENGTH:
+        # Abstain immediately for missing or empty abstracts.
+        # Any non-empty abstract (even one sentence) is eligible for extraction.
+        if not abstract or not abstract.strip():
             return PaperReadResult(
                 paper_id=paper.openalex_id,
                 claims=[],
@@ -373,6 +380,7 @@ class EvidenceReader:
             raise
 
         claims: list[Claim] = []
+        rejected_quotes_count = 0
         for candidate in candidates:
             claim = _build_claim(
                 claim_text=candidate["claim_text"],
@@ -383,16 +391,20 @@ class EvidenceReader:
             if claim is not None:
                 claims.append(claim)
             else:
-                # Quote not found in abstract — log opaque reference, not the quote.
+                # Quote not found in abstract — increment counter;
+                # log only the opaque paper ID, never the raw quote.
+                rejected_quotes_count += 1
                 logger.warning(
                     "Evidence Reader: quote not found in abstract for paper %s; "
-                    "candidate rejected.",
+                    "candidate rejected (total rejected this paper: %d).",
                     paper.openalex_id,
+                    rejected_quotes_count,
                 )
 
         return PaperReadResult(
             paper_id=paper.openalex_id,
             claims=claims,
+            rejected_quotes_count=rejected_quotes_count,
         )
 
     # ------------------------------------------------------------------

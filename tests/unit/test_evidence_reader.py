@@ -273,6 +273,52 @@ def test_fabricated_quote_produces_no_claim():
     assert result.claims == []
 
 
+def test_fabricated_quote_increments_rejected_count():
+    """A rejected (non-matching) quote increments rejected_quotes_count."""
+    response_json = _make_single_claim_json("Test claim.", "This text does not appear in the abstract at all.")
+    result = EvidenceReader(_MockClient(response_json)).read_paper(
+        _make_paper(abstract=SAMPLE_ABSTRACT)
+    )
+    assert result.rejected_quotes_count == 1
+
+
+def test_two_fabricated_quotes_increments_count_to_two():
+    """Each individual rejected quote increments the counter independently."""
+    response_json = _make_claims_json(
+        {"claim_text": "Claim one.", "evidence_quote": "fabricated text one not in abstract"},
+        {"claim_text": "Claim two.", "evidence_quote": "fabricated text two not in abstract"},
+    )
+    result = EvidenceReader(_MockClient(response_json)).read_paper(
+        _make_paper(abstract=SAMPLE_ABSTRACT)
+    )
+    assert result.rejected_quotes_count == 2
+    assert result.claims == []
+
+
+def test_mixed_valid_and_fabricated_quotes_counts_only_rejected():
+    """Only fabricated quotes count towards rejected_quotes_count."""
+    valid_quote = "15% improvement in sustained attention"
+    fabricated_quote = "this is a completely fabricated sentence"
+    response_json = _make_claims_json(
+        {"claim_text": "Valid claim.", "evidence_quote": valid_quote},
+        {"claim_text": "Fabricated claim.", "evidence_quote": fabricated_quote},
+    )
+    result = EvidenceReader(_MockClient(response_json)).read_paper(
+        _make_paper(abstract=SAMPLE_ABSTRACT)
+    )
+    assert len(result.claims) == 1
+    assert result.rejected_quotes_count == 1
+
+
+def test_all_valid_quotes_zero_rejected_count():
+    """When all quotes anchor successfully, rejected_quotes_count is zero."""
+    quote = "15% improvement in sustained attention"
+    result = EvidenceReader(_MockClient(_make_single_claim_json("Claim.", quote))).read_paper(
+        _make_paper(abstract=SAMPLE_ABSTRACT)
+    )
+    assert result.rejected_quotes_count == 0
+
+
 # ---------------------------------------------------------------------------
 # 7. Near-match / paraphrased quotation rejection
 # ---------------------------------------------------------------------------
@@ -449,10 +495,23 @@ def test_none_abstract_skipped_no_llm_call():
     assert client.call_count == 0
 
 
-def test_too_short_abstract_skipped():
+def test_very_short_abstract_is_eligible_not_skipped():
+    """Any non-empty, non-whitespace abstract is eligible (no min-length threshold)."""
+    # "Too short." is 10 chars — previously skipped by M4 threshold, now eligible
+    quote = "Too short."
+    response_json = json.dumps({"claims": [{"claim_text": "Brief finding.", "evidence_quote": quote}]})
+    client = _MockClient(response_json)
+    result = EvidenceReader(client).read_paper(_make_paper(abstract="Too short."))
+
+    assert result.skipped is False
+    assert client.call_count == 1  # LLM was called
+
+
+def test_whitespace_only_abstract_skipped():
+    """Whitespace-only abstracts are still skipped — they have no meaningful content."""
     client = _MockClient("{}")
     reader = EvidenceReader(client)
-    result = reader.read_paper(_make_paper(abstract="Too short."))
+    result = reader.read_paper(_make_paper(abstract="   \n\t  "))
 
     assert result.skipped is True
     assert client.call_count == 0
@@ -668,16 +727,19 @@ def test_abstract_embedded_in_prompt_as_json():
 # ---------------------------------------------------------------------------
 
 def test_no_raw_abstract_logged_on_missing_quote(caplog):
-    """When a quote is not found, the warning must not log the abstract text."""
+    """When a quote is not found, the warning must not log the abstract text or the rejected quote."""
+    fabricated_quote = "This text does not appear anywhere in the abstract content"
     with caplog.at_level(logging.WARNING, logger="verilit.agents.evidence_reader"):
-        fabricated_quote = "This text does not appear anywhere in the abstract content"
         client = _MockClient(_make_single_claim_json("Test claim.", fabricated_quote))
         result = EvidenceReader(client).read_paper(_make_paper(abstract=SAMPLE_ABSTRACT))
 
-    # The abstract text must not appear in any log record
+    # The abstract text and the rejected quote itself must not appear in any log record
     for record in caplog.records:
         assert SAMPLE_ABSTRACT not in record.message
         assert "caffeine" not in record.message.lower()
+        assert fabricated_quote not in record.message
+    # But the diagnostic counter must have been incremented
+    assert result.rejected_quotes_count == 1
 
 
 def test_no_raw_abstract_logged_on_client_error(caplog):
