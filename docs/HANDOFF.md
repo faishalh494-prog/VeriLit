@@ -7,7 +7,28 @@
 
 ## Current Milestone
 
-**M4 — Evidence Reader — COMPLETE**
+**M5 — Independent Verification and Grounded Synthesis — COMPLETE**
+
+## M5 Milestone Status
+
+| Item | Status |
+|---|---|
+| `verilit/verify/claim_verifier.py` — deterministic claim verifier | ✅ Complete |
+| `verilit/agents/judge.py` — advisory semantic judge | ✅ Complete |
+| `verilit/agents/synthesizer.py` — grounded synthesizer | ✅ Complete |
+| `verilit/verify/final.py` — independent final report validator | ✅ Complete |
+| `verilit/orchestrator.py` — M5 pipeline coordination | ✅ Complete |
+| M5 unit tests | ✅ 252/252 unit tests pass |
+| `git diff --check` | ✅ CLEAN |
+| Live IBM/OpenAlex requests | ❌ Not made |
+
+Bob's partial M5 implementations in `judge.py`, `models.py`, and `claim_verifier.py` were preserved and completed rather than replaced. The verifier is deterministic and LLM-free; it validates source identity, end-exclusive exact spans, numeric and unit consistency, and citation registry resolution. The Judge is advisory only and can never approve a deterministically rejected claim. Synthesized statements only reference approved claim IDs and trusted source IDs, with NOT_ASSESSED semantic limitations disclosed. The final validator performs an independent deterministic report check and may return a safe abstention.
+
+The M5 pipeline is verifier → optional Judge → synthesizer → final validator. No synthesis may be reached from an unverified state, and no rejected claim enters the synthesis input.
+
+**Test result:** `python -m pytest tests/unit/ -q` → `252 passed in 2.60s`
+
+**M5 commit:** pending creation; the exact local commit hash will be recorded by the final handoff response.
 
 ## M4 Milestone Status
 

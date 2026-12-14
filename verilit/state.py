@@ -26,7 +26,15 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
-from verilit.models import Claim, PaperRecord, ResearchRequest, SearchPlan
+from verilit.models import (
+    Claim,
+    LiteratureBrief,
+    PaperRecord,
+    ResearchRequest,
+    SearchPlan,
+    SemanticAssessment,
+    VerificationResult,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -99,6 +107,9 @@ class RunState(BaseModel):
     search_plan: Optional[SearchPlan] = None
     papers: list[PaperRecord] = Field(default_factory=list)
     claims: list[Claim] = Field(default_factory=list)
+    verification_results: list[VerificationResult] = Field(default_factory=list)
+    semantic_assessments: list[SemanticAssessment] = Field(default_factory=list)
+    literature_brief: Optional[LiteratureBrief] = None
 
     errors: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
@@ -142,3 +153,9 @@ class RunState(BaseModel):
 
     def add_warning(self, message: str) -> None:
         self.warnings.append(message)
+
+    def require_verification_before_synthesis(self) -> None:
+        if self.status != RunStatus.VERIFYING:
+            raise ValueError(
+                "Synthesizer requires RunState to be in VERIFYING before synthesis."
+            )

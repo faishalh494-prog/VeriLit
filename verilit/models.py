@@ -185,3 +185,111 @@ class Claim(BaseModel):
         max_length=500,
         description="Human-readable explanation of the verification decision.",
     )
+
+
+# ---------------------------------------------------------------------------
+# M5 — Verification result
+# ---------------------------------------------------------------------------
+
+class VerificationOutcome(str, Enum):
+    """Outcome of deterministic verification for a single claim."""
+    ACCEPTED       = "ACCEPTED"       # Passed all deterministic checks; eligible for synthesis
+    REJECTED       = "REJECTED"       # Failed one or more deterministic checks
+    FLAGGED        = "FLAGGED"        # Deterministic checks could not safely resolve; needs review
+
+
+class RejectionReason(str, Enum):
+    """Why a claim was rejected or flagged by the deterministic verifier."""
+    SOURCE_IDENTITY_MISSING   = "SOURCE_IDENTITY_MISSING"
+    SOURCE_NOT_IN_REGISTRY    = "SOURCE_NOT_IN_REGISTRY"
+    SPAN_OFFSET_INVALID       = "SPAN_OFFSET_INVALID"
+    SPAN_TEXT_MISMATCH        = "SPAN_TEXT_MISMATCH"
+    SPAN_MISSING              = "SPAN_MISSING"
+    NUMERIC_UNSUPPORTED       = "NUMERIC_UNSUPPORTED"
+    CITATION_UNKNOWN          = "CITATION_UNKNOWN"
+    CROSS_PAPER_ATTRIBUTION   = "CROSS_PAPER_ATTRIBUTION"
+    OTHER                     = "OTHER"
+
+
+class VerificationResult(BaseModel):
+    """
+    Deterministic verification outcome for a single candidate claim.
+
+    Produced by the Deterministic Verifier (M5).
+    Never produced by an LLM.
+    """
+
+    claim_text: str = Field(..., min_length=1)
+    source_paper_id: str = Field(..., min_length=0)
+    outcome: VerificationOutcome
+    rejection_reason: Optional[RejectionReason] = None
+    note: Optional[str] = Field(default=None, max_length=500)
+
+
+# ---------------------------------------------------------------------------
+# M5 — Semantic assessment
+# ---------------------------------------------------------------------------
+
+class SemanticSupport(str, Enum):
+    """Advisory semantic assessment from the Semantic Judge."""
+    FULLY_SUPPORTED    = "FULLY_SUPPORTED"
+    PARTIALLY_SUPPORTED = "PARTIALLY_SUPPORTED"
+    NOT_SUPPORTED      = "NOT_SUPPORTED"
+    NOT_ASSESSED       = "NOT_ASSESSED"
+
+
+class SemanticAssessment(BaseModel):
+    """
+    Advisory semantic assessment for one claim.
+
+    Produced by the Semantic Judge (M5). Never authoritative.
+    Cannot override deterministic verification outcomes.
+    """
+
+    claim_text: str = Field(..., min_length=1)
+    support: SemanticSupport = Field(default=SemanticSupport.NOT_ASSESSED)
+    judge_note: Optional[str] = Field(default=None, max_length=500)
+
+
+# ---------------------------------------------------------------------------
+# M5 — Literature brief (Synthesizer output)
+# ---------------------------------------------------------------------------
+
+class EvidenceStatement(BaseModel):
+    """
+    One evidence-backed statement in the literature brief.
+
+    Every statement must reference at least one approved claim ID (index into
+    the approved_claims list supplied to the Synthesizer).
+    Citation source IDs are attached by Python from trusted records only.
+    """
+
+    text: str = Field(..., min_length=5, max_length=2000)
+    claim_ids: list[int] = Field(default_factory=list, description="Indexes into the approved claim list.")
+    claim_texts: list[str] = Field(default_factory=list)
+    source_paper_ids: list[str] = Field(default_factory=list)
+    has_semantic_limitation: bool = Field(default=False)
+
+
+class LiteratureBrief(BaseModel):
+    """
+    Structured literature brief produced by the Grounded Synthesizer.
+
+    Every factual statement references approved claims and trusted source IDs.
+    No invented citations; no rejected claims; no fabricated metadata.
+    """
+
+    research_question: str = Field(..., min_length=5, max_length=2000)
+    thematic_summary: str = Field(..., min_length=10, max_length=4000)
+    evidence_statements: list[EvidenceStatement] = Field(default_factory=list)
+    qualifications_and_limitations: Optional[str] = Field(default=None, max_length=2000)
+    evidence_coverage_note: str = Field(
+        default="Evidence is limited to paper abstracts retrieved from OpenAlex. "
+                "No full-text analysis was performed. "
+                "This is not a systematic review.",
+        max_length=500,
+    )
+    is_abstention: bool = Field(default=False)
+    abstention_reason: Optional[str] = Field(default=None, max_length=500)
+    approved_claim_count: int = Field(default=0, ge=0)
+    total_candidate_count: int = Field(default=0, ge=0)

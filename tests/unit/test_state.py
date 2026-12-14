@@ -124,3 +124,10 @@ def test_add_error_and_warning():
     state.add_warning("abstract truncated")
     assert "retrieval failed" in state.errors
     assert "abstract truncated" in state.warnings
+
+
+def test_synthesis_requires_verifying_state():
+    state = _make_state()
+    state.transition(RunStatus.PLANNING)
+    with pytest.raises(ValueError, match="before synthesis"):
+        state.require_verification_before_synthesis()

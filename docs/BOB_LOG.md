@@ -4,6 +4,42 @@
 
 ---
 
+## M5 — Independent Verification and Grounded Synthesis | 2026-12-14
+
+### Bob's Preserved Partial Work
+
+- Preserved and completed the Bob implementation in `verilit/agents/judge.py`.
+- Preserved and completed the M5 model additions in `verilit/models.py`.
+- Preserved and completed Bob's untracked `verilit/verify/claim_verifier.py` implementation.
+
+### Cline Continuation
+
+- Completed exact span and source-registry verification, numeric/unit consistency, and deterministic repeatability.
+- Preserved the Judge's bounded batch-call behavior and repaired claim-text/authority handling.
+- Implemented grounded synthesis with approved-claim-only inputs, trusted source attachment, semantic limitation disclosure, and empty-evidence abstention.
+- Implemented independent final report validation and safe abstention on validation failure.
+- Added M5 state fields and `Orchestrator.run_m5()` stage coordination.
+- Added focused verifier, Judge, synthesizer, final-validator, and integration tests.
+
+### Tests
+
+```text
+python -m pytest tests/unit/ -q
+252 passed in 2.60s
+git diff --check
+CLEAN
+```
+
+No live IBM watsonx.ai or OpenAlex calls were made. No credentials or quota were consumed.
+
+### Remaining Limitations
+
+- Semantic Judge availability and output quality remain provider-dependent.
+- Synthesis operates on abstracts only; no full-text or comprehensive/systematic-review claims are made.
+- Live provider behavior remains unverified until a separate integration stage.
+
+---
+
 ## M3.1 + M4 — API Correction + Evidence Reader | 2026-12-14
 
 ### Objective
