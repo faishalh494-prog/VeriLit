@@ -4,19 +4,20 @@ import uuid
 
 import streamlit as st
 from agent import run_citetrail_query, MODEL_ID
+from verilit.security.redact import redact_text
 
 _logger = logging.getLogger(__name__)
 
 st.set_page_config(
-    page_title="CiteTrail — Evidence-Locked Research Agent",
+    page_title="VeriLit — Multi-Agent Research Intelligence",
     page_icon="🔬",
     layout="wide",
 )
 
 # --- Sidebar: System Architecture & Guardrails ---
 with st.sidebar:
-    st.title("🔬 CiteTrail")
-    st.caption("Evidence-Locked Academic Research Agent")
+    st.title("🔬 VeriLit")
+    st.caption("Multi-Agent Research Intelligence")
     st.divider()
     st.markdown("**Verified Backend Stack**")
     st.markdown(f"- **LLM:** `{MODEL_ID}` (Dallas `us-south`)")
@@ -32,10 +33,10 @@ with st.sidebar:
     )
 
 # --- Main Header ---
-st.header("CiteTrail — Evidence-Locked Research Agent")
+st.header("VeriLit — Evidence-Governed Research Assistant")
 st.write(
-    "Ask a scientific or technical literature question. Every claim is locked to live "
-    "peer-reviewed records retrieved from OpenAlex via IBM watsonx.ai Granite tool calling."
+    "Ask a scientific or technical literature question. Every claim is grounded in "
+    "academic records retrieved from OpenAlex via IBM watsonx.ai Granite tool calling."
 )
 
 if "query_input" not in st.session_state:
@@ -76,7 +77,12 @@ if triggered_query:
             st.session_state["last_query"] = triggered_query
         except Exception as exc:
             trace_id = uuid.uuid4().hex[:8]
-            _logger.error("Pipeline error [trace=%s]: %s", trace_id, exc)
+            _logger.error(
+                "Pipeline error [trace=%s] (%s): %s",
+                trace_id,
+                type(exc).__name__,
+                redact_text(str(exc)),
+            )
             st.error(
                 f"The research pipeline encountered an error. "
                 f"If this persists, contact support with trace ID: **{trace_id}**"
@@ -109,7 +115,7 @@ if "last_result" in st.session_state:
         st.download_button(
             label="Download Evidence Audit Trail (.json)",
             data=json.dumps(audit_payload, indent=2),
-            file_name="citetrail_audit.json",
+            file_name="verilit_audit.json",
             mime="application/json",
         )
 
