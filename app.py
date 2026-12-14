@@ -1,6 +1,11 @@
-﻿import json
+import json
+import logging
+import uuid
+
 import streamlit as st
 from agent import run_citetrail_query, MODEL_ID
+
+_logger = logging.getLogger(__name__)
 
 st.set_page_config(
     page_title="CiteTrail — Evidence-Locked Research Agent",
@@ -70,7 +75,12 @@ if triggered_query:
             st.session_state["last_result"] = result
             st.session_state["last_query"] = triggered_query
         except Exception as exc:
-            st.error(f"Pipeline error: {exc}")
+            trace_id = uuid.uuid4().hex[:8]
+            _logger.error("Pipeline error [trace=%s]: %s", trace_id, exc)
+            st.error(
+                f"The research pipeline encountered an error. "
+                f"If this persists, contact support with trace ID: **{trace_id}**"
+            )
 
 if "last_result" in st.session_state:
     res = st.session_state["last_result"]
