@@ -9,6 +9,20 @@
 
 **M5 — Independent Verification and Grounded Synthesis — COMPLETE**
 
+## Part 1 Remediation — Core Evidence Integrity
+
+`864a288` was remediated for Blueprint v2 evidence-integrity findings.
+
+- Stable claim IDs are assigned before verification and preserved through filtering and synthesis.
+- Source registry snapshots are frozen, DOI/OpenAlex identities are validated, session IDs are assigned, and abstract SHA-256 hashes are retained.
+- Evidence spans use Unicode NFKC normalization, unified punctuation/whitespace, an eight-word minimum, original-abstract offsets, and cross-source detection.
+- Numeric, entity, and content-overlap checks are deterministic and LLM-free.
+- Final report validation examines each factual sentence independently and rejects unsupported appended sentences, rejected-claim shingles, unknown markers, and untrusted URL/DOI/email text.
+- Retracted sources are excluded from synthesis.
+- Abstention templates report searches, counts, rejection groups, and insufficient-evidence reasons.
+
+**Final verification:** `python -m pytest tests/unit/ -q` → `271 passed in 2.72s`; `git diff --check` → clean. No live IBM/OpenAlex calls were made.
+
 ## M5 Milestone Status
 
 | Item | Status |

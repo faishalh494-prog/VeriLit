@@ -4,6 +4,21 @@
 
 ---
 
+## Blueprint v2 Part 1 Remediation | 2026-12-14
+
+Preserved the existing M5 implementation and corrected the audit-reproduced defects:
+
+- Fixed claim-ID collisions by assigning and preserving stable claim identities before verification.
+- Strengthened final validation against fabricated appended sentences and rejected-claim shingles.
+- Added frozen source snapshots, abstract hashes, DOI/OpenAlex/session identity support, retraction flags, and source conflict diagnostics.
+- Added normalized exact-span verification, eight-word minimum enforcement, cross-source attribution rejection, numeric/entity/overlap checks, and verifier import-purity coverage.
+- Implemented structured main-question and sub-question abstention policies.
+- Added 19 Blueprint-specific regression tests.
+
+**Tests:** `python -m pytest tests/unit/ -q` → `271 passed in 2.72s`
+
+**Verification:** `git diff --check` passed. No live IBM/OpenAlex calls or credential/quota usage occurred.
+
 ## M5 — Independent Verification and Grounded Synthesis | 2026-12-14
 
 ### Bob's Preserved Partial Work

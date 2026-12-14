@@ -14,7 +14,7 @@ from verilit.verify.identity import SourceRegistry
 def make_paper(
     openalex_id="W123",
     doi="10.1234/test",
-    abstract="Participants received 200mg and showed a 15% improvement.",
+    abstract="Participants in this study received 200mg and showed a significant 15% improvement.",
 ):
     return PaperRecord(
         openalex_id=openalex_id,
@@ -26,7 +26,7 @@ def make_paper(
 
 
 def make_claim(paper, quote=None, claim_text=None, start=0, end=None):
-    quote = quote or "200mg"
+    quote = quote or "Participants in this study received 200mg and showed"
     if start == 0:
         found = paper.abstract.find(quote)
         if found >= 0:
@@ -52,10 +52,10 @@ def registry_for(paper):
 
 def test_valid_claim_is_accepted():
     paper = make_paper()
-    start = paper.abstract.index("200mg")
-    claim = make_claim(paper, quote="200mg", start=start)
-    claim.evidence_span.char_end = start + 5
-    claim.evidence_span.span_text = "200mg"
+    quote = "Participants in this study received 200mg and showed"
+    start = paper.abstract.index(quote)
+    claim = make_claim(paper, quote=quote, start=start)
+    claim.evidence_span.char_end = start + len(quote)
     claim.claim_text = "The dose was 200mg."
     result = DeterministicVerifier(registry_for(paper)).verify_claim(claim)
     assert result.outcome == VerificationOutcome.ACCEPTED
@@ -77,7 +77,7 @@ def test_unknown_or_missing_source_is_rejected(source_id):
 
 def test_end_exclusive_offset_is_valid():
     paper = make_paper()
-    quote = "200mg"
+    quote = "Participants in this study received 200mg and showed"
     start = paper.abstract.index(quote)
     claim = make_claim(paper, quote=quote, claim_text="Dose was 200mg.", start=start)
     claim.evidence_span.char_end = start + len(quote)
@@ -119,18 +119,18 @@ def test_numeric_mismatch_is_rejected():
     claim.claim_text = "Dose was 300mg."
     result = DeterministicVerifier(registry_for(paper)).verify_claim(claim)
     assert result.outcome == VerificationOutcome.REJECTED
-    assert result.rejection_reason == RejectionReason.NUMERIC_UNSUPPORTED
+    assert result.rejection_reason == RejectionReason.NUMBER_NOT_IN_SPAN
 
 
 def test_percentage_mismatch_is_rejected():
     paper = make_paper()
-    quote = "15% improvement"
+    quote = "Participants in this study received 200mg and showed"
     start = paper.abstract.index(quote)
     claim = make_claim(paper, quote=quote, claim_text="Improvement was 16%.", start=start)
     claim.evidence_span.char_end = start + len(quote)
     result = DeterministicVerifier(registry_for(paper)).verify_claim(claim)
     assert result.outcome == VerificationOutcome.REJECTED
-    assert result.rejection_reason == RejectionReason.NUMERIC_UNSUPPORTED
+    assert result.rejection_reason == RejectionReason.NUMBER_NOT_IN_SPAN
 
 
 def test_unit_mismatch_is_rejected():
@@ -139,12 +139,12 @@ def test_unit_mismatch_is_rejected():
     claim.claim_text = "The dose was 200kg."
     result = DeterministicVerifier(registry_for(paper)).verify_claim(claim)
     assert result.outcome == VerificationOutcome.REJECTED
-    assert result.rejection_reason == RejectionReason.NUMERIC_UNSUPPORTED
+    assert result.rejection_reason == RejectionReason.NUMBER_NOT_IN_SPAN
 
 
 def test_ambiguous_number_is_flagged():
     paper = make_paper()
-    quote = "200mg"
+    quote = "Participants in this study received 200mg and showed"
     start = paper.abstract.index(quote)
     claim = make_claim(paper, quote=quote, claim_text="About 200mg was received.", start=start)
     claim.evidence_span.char_end = start + len(quote)

@@ -52,6 +52,8 @@ from verilit.verify.identity import (
     normalize_doi,
     normalize_openalex_id,
 )
+from verilit.verify.evidence import verify_exact_span, normalize_text, normalized_word_count
+from verilit.verify.numeric import analyze_claim
 
 logger = logging.getLogger(__name__)
 
@@ -171,6 +173,15 @@ def _check_source_identity(
             rejection_reason=RejectionReason.SOURCE_NOT_IN_REGISTRY,
             note="source_paper_id not found in source registry.",
         )
+    paper = _get_paper_from_registry(claim.source_paper_id, registry)
+    if paper is not None and paper.is_retracted:
+        return VerificationResult(
+            claim_text=claim.claim_text,
+            source_paper_id=claim.source_paper_id,
+            outcome=VerificationOutcome.REJECTED,
+            rejection_reason=RejectionReason.RETRACTED_SOURCE,
+            note="Source record is marked retracted.",
+        )
     return None
 
 
@@ -255,16 +266,41 @@ def _check_evidence_span(
             note=f"char_end={span.char_end} exceeds abstract length={len(abstract)}.",
         )
 
-    actual_text = abstract[span.char_start : span.char_end]
-    if actual_text != span.span_text:
+    valid, reason = verify_exact_span(source_paper, span)
+    if not valid:
+        if reason == "SPAN_TEXT_MISMATCH":
+            for sid in registry.all_ids():
+                other = registry.get(sid)
+                if other is None or other.openalex_id == source_paper.openalex_id:
+                    continue
+                if not other.abstract or not other.abstract_sha256:
+                    continue
+                other_valid, _ = verify_exact_span(other, span)
+                if other_valid:
+                    reason = "SPAN_IN_OTHER_SOURCE"
+                    break
+        reason_enum = (
+            RejectionReason.SPAN_IN_OTHER_SOURCE if reason == "SPAN_IN_OTHER_SOURCE"
+            else RejectionReason.SPAN_TOO_SHORT if reason == "SPAN_TOO_SHORT"
+            else RejectionReason.ABSTRACT_MUTATION if reason == "ABSTRACT_MUTATION"
+            else RejectionReason.SPAN_OFFSET_INVALID if reason == "SPAN_OFFSET_INVALID"
+            else RejectionReason.SPAN_TEXT_MISMATCH
+        )
         return VerificationResult(
             claim_text=claim.claim_text,
             source_paper_id=claim.source_paper_id,
             outcome=VerificationOutcome.REJECTED,
-            rejection_reason=RejectionReason.SPAN_TEXT_MISMATCH,
-            note=(
-                "abstract[char_start:char_end] does not match span_text."
-            ),
+            rejection_reason=reason_enum,
+            note=f"Evidence verification failed: {reason}.",
+        )
+
+    if normalized_word_count(span.span_text) < 8:
+        return VerificationResult(
+            claim_text=claim.claim_text,
+            source_paper_id=claim.source_paper_id,
+            outcome=VerificationOutcome.REJECTED,
+            rejection_reason=RejectionReason.SPAN_TOO_SHORT,
+            note="Evidence span contains fewer than eight normalized words.",
         )
     return None
 
@@ -294,14 +330,23 @@ def _check_numeric_consistency(claim: Claim) -> Optional[VerificationResult]:
             note="Ambiguous numerical qualification cannot be resolved from evidence.",
         )
 
-    grounded, missing = _numbers_grounded_in_quote(claim.claim_text, span.span_text)
-    if not grounded:
+    analysis = analyze_claim(claim.claim_text, span.span_text)
+    if not analysis.accepted:
+        reason = (
+            RejectionReason.NUMBER_NOT_IN_SPAN if analysis.reason == "NUMBER_NOT_IN_SPAN"
+            else RejectionReason.ENTITY_NOT_IN_SPAN if analysis.reason == "ENTITY_NOT_IN_SPAN"
+            else RejectionReason.LOW_OVERLAP
+        )
         return VerificationResult(
             claim_text=claim.claim_text,
             source_paper_id=claim.source_paper_id,
-            outcome=VerificationOutcome.REJECTED,
-            rejection_reason=RejectionReason.NUMERIC_UNSUPPORTED,
-            note=f"Numeric value '{missing}' in claim not found in evidence_quote.",
+            outcome=VerificationOutcome.FLAGGED if analysis.reason in {"ENTITY_NOT_IN_SPAN","LOW_OVERLAP"} else VerificationOutcome.REJECTED,
+            rejection_reason=reason,
+            note=(
+                f"{analysis.reason}: {analysis.entity_missing}"
+                if analysis.entity_missing
+                else f"{analysis.reason}."
+            ),
         )
     return None
 

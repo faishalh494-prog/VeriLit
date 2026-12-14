@@ -40,7 +40,17 @@ class Orchestrator:
         research_question: str,
         claims: list[Claim],
     ) -> M5PipelineResult:
+        seen_claim_ids: set[str | int] = set()
+        for index, claim in enumerate(claims):
+            if claim.claim_id is None:
+                claim.claim_id = f"C{index + 1:04d}"
+            if claim.claim_id in seen_claim_ids:
+                raise ValueError("Duplicate stable claim ID.")
+            seen_claim_ids.add(claim.claim_id)
+
         verification_results = self.verifier.verify_claims(claims)
+        for claim, result in zip(claims, verification_results):
+            result.claim_id = claim.claim_id
         if self.judge is not None:
             semantic_assessments = self.judge.assess(claims, verification_results)
         else:
@@ -79,10 +89,13 @@ class Orchestrator:
             approved_assessments,
             self.registry,
         )
-        approved_ids = set(range(len(approved_claims)))
+        approved_ids = {
+            claim.claim_id if claim.claim_id is not None else index
+            for index, claim in enumerate(approved_claims)
+        }
         rejected_ids = {
-            index
-            for index, result in enumerate(verification_results)
+            claim.claim_id if claim.claim_id is not None else index
+            for index, (claim, result) in enumerate(zip(claims, verification_results))
             if result.outcome != "ACCEPTED"
         }
         final = self.final_validator.validate(

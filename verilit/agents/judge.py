@@ -276,6 +276,7 @@ class SemanticJudge:
                     claim_text=claim.claim_text,
                     support=SemanticSupport.NOT_ASSESSED,
                     judge_note="Claims/results length mismatch.",
+                    claim_id=claim.claim_id,
                 )
                 for claim in claims
             ]
@@ -292,6 +293,7 @@ class SemanticJudge:
                 claim_text=claim.claim_text,
                 support=SemanticSupport.NOT_ASSESSED,
                 judge_note="Claim was not accepted by the deterministic verifier.",
+                claim_id=claim.claim_id,
             )
             for claim in claims
         ]

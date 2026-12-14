@@ -24,7 +24,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 # ---------------------------------------------------------------------------
@@ -116,6 +116,11 @@ class PaperRecord(BaseModel):
     )
     cited_by_count: int = Field(default=0, ge=0)
     source_url: Optional[str] = Field(default=None)
+    is_retracted: bool = Field(default=False)
+    abstract_sha256: Optional[str] = Field(default=None, min_length=64, max_length=64)
+    session_citation_id: Optional[str] = Field(default=None, pattern=r"S\d{3}")
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     @field_validator("openalex_id")
     @classmethod
@@ -185,6 +190,10 @@ class Claim(BaseModel):
         max_length=500,
         description="Human-readable explanation of the verification decision.",
     )
+    claim_id: Optional[str | int] = Field(
+        default=None,
+        description="Stable candidate identity preserved through verification.",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -208,6 +217,13 @@ class RejectionReason(str, Enum):
     NUMERIC_UNSUPPORTED       = "NUMERIC_UNSUPPORTED"
     CITATION_UNKNOWN          = "CITATION_UNKNOWN"
     CROSS_PAPER_ATTRIBUTION   = "CROSS_PAPER_ATTRIBUTION"
+    SPAN_IN_OTHER_SOURCE      = "SPAN_IN_OTHER_SOURCE"
+    SPAN_TOO_SHORT            = "SPAN_TOO_SHORT"
+    ABSTRACT_MUTATION         = "ABSTRACT_MUTATION"
+    NUMBER_NOT_IN_SPAN        = "NUMBER_NOT_IN_SPAN"
+    ENTITY_NOT_IN_SPAN        = "ENTITY_NOT_IN_SPAN"
+    LOW_OVERLAP               = "LOW_OVERLAP"
+    RETRACTED_SOURCE          = "RETRACTED_SOURCE"
     OTHER                     = "OTHER"
 
 
@@ -224,6 +240,7 @@ class VerificationResult(BaseModel):
     outcome: VerificationOutcome
     rejection_reason: Optional[RejectionReason] = None
     note: Optional[str] = Field(default=None, max_length=500)
+    claim_id: Optional[str | int] = None
 
 
 # ---------------------------------------------------------------------------
@@ -249,6 +266,7 @@ class SemanticAssessment(BaseModel):
     claim_text: str = Field(..., min_length=1)
     support: SemanticSupport = Field(default=SemanticSupport.NOT_ASSESSED)
     judge_note: Optional[str] = Field(default=None, max_length=500)
+    claim_id: Optional[str | int] = None
 
 
 # ---------------------------------------------------------------------------
@@ -265,7 +283,7 @@ class EvidenceStatement(BaseModel):
     """
 
     text: str = Field(..., min_length=5, max_length=2000)
-    claim_ids: list[int] = Field(default_factory=list, description="Indexes into the approved claim list.")
+    claim_ids: list[str | int] = Field(default_factory=list, description="Stable IDs of approved claims.")
     claim_texts: list[str] = Field(default_factory=list)
     source_paper_ids: list[str] = Field(default_factory=list)
     has_semantic_limitation: bool = Field(default=False)

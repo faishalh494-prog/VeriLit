@@ -78,6 +78,9 @@ class GroundedSynthesizer:
 
         eligible: list[tuple[int, Claim, Optional[SemanticAssessment]]] = []
         for original_index, claim in enumerate(approved_claims):
+            source = registry.resolve(claim.source_paper_id)
+            if source is not None and source.is_retracted:
+                continue
             result = (
                 verification_results[original_index]
                 if original_index < len(verification_results)
@@ -118,6 +121,7 @@ class GroundedSynthesizer:
         statements: list[EvidenceStatement] = []
         limitations: list[str] = []
         for claim_index, (approved_index, claim, assessment) in enumerate(eligible):
+            stable_id = claim.claim_id if claim.claim_id is not None else approved_index
             limitation = (
                 assessment is not None
                 and assessment.support in {
@@ -131,7 +135,7 @@ class GroundedSynthesizer:
                 limitations.append("At least one included claim received partial semantic support.")
             statements.append(EvidenceStatement(
                 text=claim.claim_text,
-                claim_ids=[claim_index],
+                claim_ids=[stable_id] if isinstance(stable_id, int) else [stable_id],
                 claim_texts=[claim.claim_text],
                 source_paper_ids=[claim.source_paper_id],
                 has_semantic_limitation=limitation,
@@ -161,8 +165,9 @@ class GroundedSynthesizer:
     ) -> Optional[LiteratureBrief]:
         items = []
         for local_id, (_, claim, assessment) in enumerate(eligible):
+            stable_id = claim.claim_id if claim.claim_id is not None else local_id
             items.append({
-                "id": local_id,
+                "id": stable_id,
                 "claim_text": claim.claim_text,
                 "evidence_quote": claim.evidence_span.span_text if claim.evidence_span else "",
                 "source_paper_id": claim.source_paper_id,
@@ -196,12 +201,27 @@ class GroundedSynthesizer:
                 text = item.get("text")
                 if not isinstance(ids, list) or not isinstance(text, str):
                     continue
-                if not ids or any(type(i) is not int or i < 0 or i >= len(eligible) for i in ids):
+                if not ids:
+                    continue
+                if any(i not in [
+                    claim.claim_id if claim.claim_id is not None else original_index
+                    for original_index, (_, claim, _) in enumerate(eligible)
+                ] for i in ids):
                     continue
                 source_ids = []
                 claim_texts = []
                 for claim_id in ids:
-                    claim = eligible[claim_id][1]
+                    claim = next(
+                        (
+                            item[1]
+                            for item in eligible
+                            if (item[1].claim_id if item[1].claim_id is not None else
+                                eligible.index(item)) == claim_id
+                        ),
+                        None,
+                    )
+                    if claim is None:
+                        continue
                     claim_texts.append(claim.claim_text)
                     if claim.source_paper_id not in source_ids:
                         source_ids.append(claim.source_paper_id)

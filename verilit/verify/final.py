@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pydantic import BaseModel
+import re
 
 from verilit.models import (
     Claim,
@@ -39,6 +40,24 @@ class FinalReportValidator:
         approved = set(approved_claim_ids)
         rejected = set(rejected_claim_ids or [])
 
+        url_re = re.compile(r"https?://|www\.|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
+        doi_re = re.compile(r"\b10\.\d{4,9}/\S+", re.IGNORECASE)
+        rejected_texts = [
+            result.claim_text
+            for result in (verification_results or [])
+            if result.outcome == VerificationOutcome.REJECTED
+        ]
+        if url_re.search(report.thematic_summary) or doi_re.search(report.thematic_summary):
+            errors.append("Thematic summary contains untrusted URL, DOI or email text.")
+        thematic_words = re.findall(r"\b[\w'-]+\b", report.thematic_summary.lower())
+        for start in range(max(0, len(thematic_words) - 7)):
+            shingle = " ".join(thematic_words[start:start + 8])
+            for rejected_text in rejected_texts:
+                rejected_words = re.findall(r"\b[\w'-]+\b", rejected_text.lower())
+                for rejected_start in range(max(0, len(rejected_words) - 7)):
+                    if shingle == " ".join(rejected_words[rejected_start:rejected_start + 8]):
+                        errors.append("Thematic summary contains rejected-claim text.")
+
         try:
             LiteratureBrief.model_validate(report.model_dump())
         except Exception as exc:
@@ -63,10 +82,68 @@ class FinalReportValidator:
                     if claim_id in rejected:
                         errors.append(f"Evidence statement {index} references rejected claim ID {claim_id}.")
 
+                factual_text = statement.text
+                if url_re.search(factual_text) or doi_re.search(factual_text):
+                    errors.append(f"Evidence statement {index} contains untrusted URL, DOI or email text.")
+
+                # Independently inspect every sentence. No appended sentence
+                # inherits approval from another sentence in the statement.
+                from verilit.verify.numeric import content_word_recall
+
+                referenced_claims = []
+                for claim_id in statement.claim_ids:
+                    if approved_claims is not None:
+                        for candidate_index, claim in enumerate(approved_claims):
+                            candidate_id = claim.claim_id if claim.claim_id is not None else candidate_index
+                            if candidate_id == claim_id:
+                                referenced_claims.append(claim)
+                sentence_units = [
+                    item.strip()
+                    for item in re.split(r"(?<=[.!?])\s+", factual_text.strip())
+                    if item.strip()
+                ]
+                for sentence in sentence_units:
+                    grounded = any(
+                        content_word_recall(sentence, claim.claim_text) >= 0.5
+                        or content_word_recall(sentence, claim.evidence_span.span_text) >= 0.5
+                        for claim in referenced_claims
+                        if claim.evidence_span is not None
+                    )
+                    if not grounded:
+                        errors.append(
+                            f"Evidence statement {index} contains an unsupported factual sentence."
+                        )
+
+                rejected_shingle_sources = []
+                rejected_shingle_sources.extend(rejected_texts)
+                if rejected_claim_ids is not None and approved_claims is not None:
+                    rejected_shingle_sources = [
+                        claim.claim_text
+                        for claim_index, claim in enumerate(approved_claims)
+                        if (claim.claim_id if claim.claim_id is not None else claim_index) in rejected
+                    ]
+                words = re.findall(r"\b[\w'-]+\b", factual_text.lower())
+                for start in range(max(0, len(words) - 7)):
+                    shingle = " ".join(words[start:start + 8])
+                    for rejected_text in rejected_shingle_sources:
+                        rejected_words = re.findall(r"\b[\w'-]+\b", rejected_text.lower())
+                        for rejected_start in range(max(0, len(rejected_words) - 7)):
+                            if shingle == " ".join(rejected_words[rejected_start:rejected_start + 8]):
+                                errors.append(
+                                    f"Evidence statement {index} contains rejected-claim text."
+                                )
+
                 if approved_claims is not None:
                     for claim_id in statement.claim_ids:
-                        if 0 <= claim_id < len(approved_claims):
-                            claim = approved_claims[claim_id]
+                        claim = next(
+                            (
+                                candidate
+                                for candidate_index, candidate in enumerate(approved_claims)
+                                if (candidate.claim_id if candidate.claim_id is not None else candidate_index) == claim_id
+                            ),
+                            None,
+                        )
+                        if claim is not None:
                             if statement.text != claim.claim_text and claim.claim_text not in statement.text:
                                 errors.append(
                                     f"Evidence statement {index} is not grounded in claim ID {claim_id}."
@@ -80,8 +157,17 @@ class FinalReportValidator:
                         errors.append(f"Evidence statement {index} has unknown source ID {source_id}.")
                     elif statement.claim_ids:
                         for claim_id in statement.claim_ids:
-                            if approved_claims is not None and 0 <= claim_id < len(approved_claims):
-                                claim = approved_claims[claim_id]
+                            if approved_claims is not None:
+                                claim = next(
+                                    (
+                                        candidate
+                                        for candidate_index, candidate in enumerate(approved_claims)
+                                        if (candidate.claim_id if candidate.claim_id is not None else candidate_index) == claim_id
+                                    ),
+                                    None,
+                                )
+                                if claim is None:
+                                    continue
                                 norm_claim = normalize_openalex_id(claim.source_paper_id)
                                 norm_source = normalize_openalex_id(source_id)
                                 norm_claim_doi = normalize_doi(claim.source_paper_id)
