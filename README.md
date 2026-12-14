@@ -32,7 +32,7 @@ Built on IBM watsonx.ai (`ibm/granite-4-h-small`), IBM Cloud IAM, the OpenAlex W
 
 ```
 git clone <repo-url>
-cd CiteTrail
+cd VeriLit
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1   # Windows PowerShell
 ```
@@ -63,7 +63,7 @@ To run without IBM or OpenAlex credentials (demo/offline mode):
 DEMO_MODE=true
 ```
 
-### 4. Run the CiteTrail application
+### 4. Run the VeriLit application
 
 ```
 streamlit run app.py
@@ -100,9 +100,9 @@ Never commit your `.env` file. It is excluded by `.gitignore`.
 ## Project structure
 
 ```
-CiteTrail/
-├── agent.py          Legacy CiteTrail agent (IBM Granite + OpenAlex)
-├── app.py            CiteTrail Streamlit frontend
+VeriLit/
+├── agent.py          Legacy agent (IBM Granite + OpenAlex) — preserved from CiteTrail
+├── app.py            Streamlit frontend
 ├── verilit/          VeriLit multi-agent system (M2+ implementation)
 │   ├── config.py     Centralised configuration
 │   ├── security/     Redaction, guardrails, injection detection
