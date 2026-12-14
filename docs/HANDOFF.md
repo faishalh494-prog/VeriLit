@@ -24,6 +24,13 @@
 | M8 | Deployment readiness | Installation/startup verification | No | PREPARED / DEPLOYMENT_PENDING |
 | M9 | Release docs/diagrams | Documentation checks | No | IMPLEMENTED |
 
+## Local release commits
+
+- `b02fa3d` — M5 tool-call and budget acceptance fix
+- `22b2289` — M7 reproducible offline evaluation
+- `a83c17c` — M8 deployment readiness
+- `38e24b8` — M9 release documentation and screenshot assets
+
 ## M6 — Premium Interface
 
 Status: implementation complete; screenshot review performed with the integrated browser at desktop and narrow widths.
