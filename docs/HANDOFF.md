@@ -240,7 +240,7 @@ To rename if not yet done:
 - **ce5ec38** — `refactor(branding): rename CiteTrail project to VeriLit`
 - **3acfd79** — `feat(m2): add research contracts and OpenAlex discovery`
 - **ad5377b** — `docs: record M2 implementation and project rename`
-- **[M3 commit — TBD]** — `feat(m3): add Granite-backed research planner`
+- **5005815** — `feat(m3): add Granite-backed research planner`
 - **Tag:** `v0-citetrail` → `b8816d6` (legacy baseline snapshot, unchanged)
 
 ## Existing Legacy Files

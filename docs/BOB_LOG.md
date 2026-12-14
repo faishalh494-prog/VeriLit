@@ -63,7 +63,7 @@ No live IBM network calls. No IBM Lite quota consumed.
 
 | Hash | Message |
 |---|---|
-| `[TBD]` | `feat(m3): add Granite-backed research planner` |
+| `5005815` | `feat(m3): add Granite-backed research planner` |
 
 ### Known Issues
 
