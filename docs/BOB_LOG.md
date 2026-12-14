@@ -4,6 +4,77 @@
 
 ---
 
+## M3.1 + M4 — API Correction + Evidence Reader | 2026-12-14
+
+### Objective
+
+1. Migrate `verilit/llm/watsonx.py` from legacy `/ml/v1/text/generation` to `/ml/v1/text/chat`.
+2. Implement `verilit/agents/evidence_reader.py` — Evidence Reader with exact-substring anchoring.
+
+### Work Performed
+
+**State check:** branch `release/verilit-a`, clean working tree, latest commit `0ac3dc6`.
+
+**M3.1 — API Migration:**
+- Replaced `_call_generation()` with `_call_chat()`: endpoint `/ml/v1/text/chat`, body `{model_id, project_id, messages, max_tokens, temperature}`.
+- Messages format: `[{"role": "system", "content": str}, {"role": "user", "content": str}]`.
+- Replaced `_parse_response()` with `_parse_chat_response()`: extracts `choices[0].message.content` and `usage.prompt_tokens`/`usage.completion_tokens`.
+- API version updated to `2024-10-08` (documented in IBM watsonx.ai "Adding generative chat function" article).
+- Temperature changed to `0` (deterministic structured output).
+- Request field renamed to `max_tokens` (chat API schema).
+- `generate()` gains optional `system_prompt` parameter; backward-compatible; Planner unaffected.
+- IAM authentication (form-encoded `grant_type=urn:ibm:params:oauth:grant-type:apikey`) confirmed in IBM docs — unchanged.
+- Updated `test_watsonx.py`: 49 tests, all chat API, all pass.
+- Committed as `f061cd3`.
+
+**M4 — Evidence Reader:**
+- `EvidenceReader(client)`: injectable LLM client, processes `PaperRecord` objects.
+- `read_paper(paper)`: one LLM call per usable abstract. Abstracts < 20 chars → skipped (no LLM call).
+- `read_papers(papers)`: batch of up to 6 papers; raises `ReaderBatchError` if exceeded.
+- Prompt: abstract JSON-encoded before embedding (injection resistance).
+- System prompt embedded as first message via `system_prompt=` parameter of `generate()`.
+- `_parse_and_validate_claims(raw_text)`: strips code fences, parses JSON, validates 0–5 claims, non-empty fields, no duplicate `claim_text`.
+- `_anchor_quote(abstract, evidence_quote)`: `str.find` — exact substring only. Returns `(start, end)` end-exclusive or `None`.
+- `_build_claim(...)`: builds `EvidenceSpan` with verified char offsets; attaches `openalex_id` from `PaperRecord`, never from model output.
+- All claims receive `ClaimStatus.UNVERIFIED`; M5 is responsible for further verification.
+- Raw abstracts never logged; only `openalex_id` referenced in warning logs.
+- 51 new tests in `test_evidence_reader.py`, all pass.
+
+### IBM API References Used
+
+- `/ml/v1/text/chat`: IBM watsonx.ai documentation — "Adding generative chat function to your applications with the chat API" (version `2024-10-08`).
+- IAM token: `POST https://iam.cloud.ibm.com/identity/token` with form data — confirmed in IBM docs.
+
+### Tests
+
+```
+pytest tests/unit/ -v
+202 passed in 2.18s
+```
+
+| New tests | File | Count |
+|---|---|---|
+| Granite chat API | test_watsonx.py | 49 (+11 vs M3) |
+| Evidence Reader | test_evidence_reader.py | 51 |
+| **New total** | | **62 new** |
+| **Running total** | | **202/202 passed** |
+
+No live IBM network calls. No IBM Lite quota consumed.
+
+### Commits
+
+| Hash | Message |
+|---|---|
+| `f061cd3` | `fix(m3): migrate Granite inference to text chat API` |
+| `[TBD]` | `feat(m4): add evidence reader with exact abstract spans` |
+
+### Known Issues / Blockers
+
+- Model identifier `ibm/granite-4-h-small` not live-verified (by design in this milestone).
+- IAM token not cached between calls (deferred to later milestone).
+
+---
+
 ## M3 — Granite Client + Research Planner | 2026-12-14
 
 ### Objective

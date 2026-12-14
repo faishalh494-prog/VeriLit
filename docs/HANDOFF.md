@@ -7,6 +7,87 @@
 
 ## Current Milestone
 
+**M4 — Evidence Reader — COMPLETE**
+
+## M4 Milestone Status
+
+| Item | Status |
+|---|---|
+| `verilit/agents/evidence_reader.py` — Evidence Reader agent | ✅ Complete |
+| `tests/unit/test_evidence_reader.py` — 51 tests | ✅ Complete |
+| 202/202 unit tests pass (all milestones) | ✅ Complete |
+| `git diff --check` | ✅ CLEAN |
+| Live IBM API tested | ❌ Not tested (by design) |
+
+## M4 Architecture
+
+### Evidence Reader (`verilit/agents/evidence_reader.py`)
+
+**Purpose:** Read discovered `PaperRecord` abstracts and extract source-grounded `Claim` objects with exact-substring `EvidenceSpan` anchoring.
+
+**Client injection:** `EvidenceReader(client)` accepts any `LLMClient` protocol-compatible object. Tests inject a deterministic mock; production injects a `GraniteClient`.
+
+**Input constraints:**
+- Accepts `PaperRecord` objects from the M2 OpenAlex discovery layer.
+- Abstracts are the only evidence source; full papers are never accessed.
+- Missing/too-short abstracts (`< 20 chars`) → skipped, no LLM call, `PaperReadResult(skipped=True)`.
+- Maximum 6 papers per batch (consistent with M2 discovery limit).
+- Batches exceeding 6 raise `ReaderBatchError`.
+
+**Prompt injection resistance:** Each abstract is JSON-encoded before embedding in the prompt, preventing injection from adversarial abstract content.
+
+**Claim extraction:**
+- One LLM call per paper with a usable abstract.
+- Model returns `{"claims": [...]}` JSON: each claim has `claim_text` and `evidence_quote`.
+- Maximum 5 claims per paper.
+- Validation rejects: empty/missing fields, duplicate `claim_text`, count > 5, non-JSON output.
+
+**Exact-substring anchoring (mandatory):**
+- `_anchor_quote(abstract, evidence_quote)` locates the quote using Python `str.find` — no fuzzy matching, no normalisation.
+- Returns `(char_start, char_end)` as end-exclusive offsets, or `None`.
+- Candidates where the quote is not an exact substring are silently dropped (logged at WARNING level by opaque paper ID only).
+- `EvidenceSpan.char_start` and `char_end` are set from the original abstract's byte positions.
+
+**Source identity:** Always attached from `PaperRecord.openalex_id` by Python. Model output cannot override source identity.
+
+**ClaimStatus:** All extracted claims receive `ClaimStatus.UNVERIFIED`. M5 is responsible for SPAN_VERIFIED / SEMANTICALLY_SUPPORTED / CONTRADICTED.
+
+**Error classes:**
+
+| Exception | Meaning |
+|---|---|
+| `ReaderValidationError` | Model output failed validation — do not retry |
+| `ReaderClientError` | LLM client raised an exception — no fabricated output |
+| `ReaderBatchError` | Batch input validation failure |
+
+**Security:**
+- Raw abstracts never logged (only opaque `openalex_id` on failure).
+- LLM client errors logged by exception type only.
+- Abstract text treated as untrusted research data.
+
+**Result type:** `PaperReadResult(paper_id, claims, skipped, error)`.
+
+---
+
+## M3.1 Correction Status
+
+| Item | Status |
+|---|---|
+| `verilit/llm/watsonx.py` — migrated to `/ml/v1/text/chat` | ✅ Complete |
+| `tests/unit/test_watsonx.py` — updated for chat API | ✅ Complete |
+| Commit `f061cd3` | ✅ Complete |
+
+**Changes in M3.1:**
+- Endpoint: `/ml/v1/text/generation` → `/ml/v1/text/chat`
+- Request format: `{"input": str, "parameters": {...}}` → `{"messages": [...], "max_tokens": int, "temperature": int}`
+- Response parsing: `results[0].generated_text` → `choices[0].message.content`; `input_token_count` → `usage.prompt_tokens`; `generated_token_count` → `usage.completion_tokens`
+- API version: `2024-03-19` → `2024-10-08` (confirmed in IBM docs)
+- Temperature: `0.2` → `0` (deterministic)
+- `generate()` gains optional `system_prompt` parameter (backward-compatible; Planner unaffected)
+- IAM authentication: unchanged (form-encoded `grant_type` + `apikey` confirmed in IBM docs)
+
+---
+
 **M3 — Granite Client + Research Planner — COMPLETE**
 
 ## M3 Milestone Status
@@ -241,6 +322,8 @@ To rename if not yet done:
 - **3acfd79** — `feat(m2): add research contracts and OpenAlex discovery`
 - **ad5377b** — `docs: record M2 implementation and project rename`
 - **5005815** — `feat(m3): add Granite-backed research planner`
+- **f061cd3** — `fix(m3): migrate Granite inference to text chat API`
+- **[M4 commit — TBD]** — `feat(m4): add evidence reader with exact abstract spans`
 - **Tag:** `v0-citetrail` → `b8816d6` (legacy baseline snapshot, unchanged)
 
 ## Existing Legacy Files
