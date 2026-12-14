@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import logging
 import time
+import json
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -84,6 +85,7 @@ class GraniteResponse:
     generated_token_count: Optional[int]
     stop_reason: str
     total_token_count: Optional[int] = None
+    tool_calls: Optional[list[dict[str, Any]]] = None
 
 
 # ---------------------------------------------------------------------------
@@ -181,6 +183,8 @@ def _call_chat(
     messages: list[dict[str, Any]],
     max_completion_tokens: int = _MAX_COMPLETION_TOKENS,
     timeout: int = _INFERENCE_TIMEOUT,
+    tools: Optional[list[dict[str, Any]]] = None,
+    tool_choice: Optional[str] = None,
 ) -> dict[str, Any]:
     """
     POST to /ml/v1/text/chat and return the parsed JSON body.
@@ -203,6 +207,10 @@ def _call_chat(
         "max_completion_tokens": max_completion_tokens,
         "temperature": _TEMPERATURE,
     }
+    if tools is not None:
+        payload["tools"] = tools
+    if tool_choice is not None:
+        payload["tool_choice"] = tool_choice
 
     try:
         resp = requests.post(
@@ -293,13 +301,54 @@ def _parse_chat_response(raw: dict[str, Any], model_id: str) -> GraniteResponse:
                 "watsonx.ai chat response choices[0].message is missing or not an object."
             )
         content = message.get("content")
+        raw_tool_calls = message.get("tool_calls")
+        tool_calls: list[dict[str, Any]] | None = None
+        if raw_tool_calls is not None:
+            if not isinstance(raw_tool_calls, list):
+                raise WatsonxResponseError(
+                    "watsonx.ai chat response message.tool_calls is not an array."
+                )
+            tool_calls = []
+            for call in raw_tool_calls:
+                if not isinstance(call, dict):
+                    raise WatsonxResponseError(
+                        "watsonx.ai chat response contains a malformed tool call."
+                    )
+                function = call.get("function")
+                if not isinstance(function, dict):
+                    raise WatsonxResponseError(
+                        "watsonx.ai chat response tool call is missing function metadata."
+                    )
+                name = function.get("name")
+                arguments = function.get("arguments")
+                if not isinstance(name, str) or not name.strip():
+                    raise WatsonxResponseError(
+                        "watsonx.ai chat response tool call name is missing."
+                    )
+                if not isinstance(arguments, str):
+                    raise WatsonxResponseError(
+                        "watsonx.ai chat response tool call arguments are malformed."
+                    )
+                try:
+                    parsed_arguments = json.loads(arguments)
+                except (TypeError, ValueError):
+                    raise WatsonxResponseError(
+                        "watsonx.ai chat response tool call arguments are not valid JSON."
+                    ) from None
+                if not isinstance(parsed_arguments, dict):
+                    raise WatsonxResponseError(
+                        "watsonx.ai chat response tool call arguments are not an object."
+                    )
+                tool_calls.append({
+                    "id": call.get("id"),
+                    "name": name,
+                    "arguments": parsed_arguments,
+                })
         if not isinstance(content, str):
+            content = ""
+        if not content and not tool_calls:
             raise WatsonxResponseError(
-                "watsonx.ai chat response choices[0].message.content is missing or not a string."
-            )
-        if not content:
-            raise WatsonxResponseError(
-                "watsonx.ai chat response choices[0].message.content is empty."
+                "watsonx.ai chat response content is empty and no tool call was returned."
             )
         finish_reason: str = first_choice.get("finish_reason", "unknown")
     except WatsonxResponseError:
@@ -333,6 +382,7 @@ def _parse_chat_response(raw: dict[str, Any], model_id: str) -> GraniteResponse:
         generated_token_count=generated_token_count,
         total_token_count=total_token_count,
         stop_reason=finish_reason,
+        tool_calls=tool_calls,
     )
 
 
@@ -385,6 +435,8 @@ class GraniteClient:
         *,
         max_new_tokens: int = _MAX_COMPLETION_TOKENS,
         system_prompt: Optional[str] = None,
+        tools: Optional[list[dict[str, Any]]] = None,
+        tool_choice: Optional[str] = None,
     ) -> GraniteResponse:
         """
         Generate text using the configured Granite model via the Text Chat API.
@@ -431,6 +483,8 @@ class GraniteClient:
                     project_id=self._project_id,
                     messages=messages,
                     max_completion_tokens=max_new_tokens,
+                    tools=tools,
+                    tool_choice=tool_choice,
                 )
                 return _parse_chat_response(raw, self._model_id)
 

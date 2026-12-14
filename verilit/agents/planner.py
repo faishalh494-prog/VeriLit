@@ -277,3 +277,52 @@ class ResearchPlanner:
             ) from None
 
         return _parse_and_validate(raw_text)
+
+    def plan_with_openalex_tool(
+        self,
+        request: ResearchRequest,
+    ) -> SearchPlan:
+        """Ask Granite for a validated OpenAlex search tool call once, retry once."""
+        tool_schema = [{
+            "type": "function",
+            "function": {
+                "name": "openalex_search",
+                "description": "Search OpenAlex for academic works.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string", "minLength": 3, "maxLength": 500},
+                    },
+                    "required": ["query"],
+                    "additionalProperties": False,
+                },
+            },
+        }]
+        prompt = _build_prompt(request.question)
+        for _ in range(2):
+            try:
+                response = self._client.generate(
+                    prompt,
+                    tools=tool_schema,
+                    tool_choice="auto",
+                )
+            except Exception:
+                continue
+            calls = getattr(response, "tool_calls", None)
+            if not isinstance(calls, list):
+                continue
+            for call in calls:
+                if not isinstance(call, dict) or call.get("name") != "openalex_search":
+                    continue
+                arguments = call.get("arguments")
+                if not isinstance(arguments, dict):
+                    continue
+                query = arguments.get("query")
+                if isinstance(query, str) and 3 <= len(query.strip()) <= 500:
+                    return SearchPlan(queries=[SearchQuery(
+                        query_text=query.strip(),
+                        rationale="OpenAlex native tool call.",
+                    )])
+        raise PlannerValidationError(
+            "Granite returned no valid openalex_search tool call after one retry."
+        )

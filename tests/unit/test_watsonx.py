@@ -371,6 +371,48 @@ def test_parse_chat_response_missing_usage_is_unknown():
     assert result.generated_token_count is None
 
 
+def test_parse_chat_response_preserves_native_tool_call():
+    raw = {
+        "choices": [{
+            "message": {
+                "content": "",
+                "tool_calls": [{
+                    "id": "call-1",
+                    "function": {
+                        "name": "openalex_search",
+                        "arguments": '{"query":"caffeine attention","per_page":6}',
+                    },
+                }],
+            },
+            "finish_reason": "tool_calls",
+        }],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+    }
+    result = _parse_chat_response(raw, FAKE_MODEL_ID)
+    assert result.tool_calls == [{
+        "id": "call-1",
+        "name": "openalex_search",
+        "arguments": {"query": "caffeine attention", "per_page": 6},
+    }]
+
+
+def test_parse_chat_response_rejects_malformed_tool_arguments():
+    raw = {
+        "choices": [{
+            "message": {
+                "content": "",
+                "tool_calls": [{
+                    "id": "call-1",
+                    "function": {"name": "openalex_search", "arguments": "not-json"},
+                }],
+            },
+            "finish_reason": "tool_calls",
+        }],
+    }
+    with pytest.raises(WatsonxResponseError):
+        _parse_chat_response(raw, FAKE_MODEL_ID)
+
+
 # ---------------------------------------------------------------------------
 # 8. Bearer token in Authorization header; never in URL
 # ---------------------------------------------------------------------------
@@ -391,6 +433,36 @@ def test_call_chat_sends_bearer_in_header():
     # Token must not appear in URL.
     url = mock_post.call_args[0][0]
     assert FAKE_IAM_TOKEN not in url
+
+
+def test_call_chat_sends_tool_schema_and_choice():
+    gen_resp = _mock_response(200, VALID_CHAT_RESPONSE)
+    tools = [{
+        "type": "function",
+        "function": {
+            "name": "openalex_search",
+            "description": "Search OpenAlex",
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string"}},
+                "required": ["query"],
+            },
+        },
+    }]
+    with patch("requests.post", return_value=gen_resp) as mock_post:
+        _call_chat(
+            base_url=FAKE_BASE_URL,
+            api_version=FAKE_API_VERSION,
+            bearer_token=FAKE_IAM_TOKEN,
+            model_id=FAKE_MODEL_ID,
+            project_id=FAKE_PROJECT_ID,
+            messages=FAKE_MESSAGES,
+            tools=tools,
+            tool_choice="auto",
+        )
+    payload = mock_post.call_args[1]["json"]
+    assert payload["tools"] == tools
+    assert payload["tool_choice"] == "auto"
 
 
 # ---------------------------------------------------------------------------

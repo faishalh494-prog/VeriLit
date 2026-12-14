@@ -60,6 +60,29 @@ class Orchestrator:
         state = RunState(request=request)
         trace = ResearchTrace()
         guard = guard_question(request.question)
+        if not self.demo_mode and self.config is not None:
+            remaining = getattr(self.config, "run_token_budget", 0)
+            if remaining < 15000:
+                state.transition(RunStatus.ABORTED)
+                from verilit.models import LiteratureBrief
+                brief = LiteratureBrief(
+                    research_question=request.question,
+                    thematic_summary="No live research run was started.",
+                    overview="No live research run was started.",
+                    is_abstention=True,
+                    abstention_reason="QUOTA_LOW: remaining live token budget is below the 15,000 token safe threshold.",
+                    demo_mode=False,
+                )
+                trace.record("budget_guard", "quota_low")
+                return M5PipelineResult(
+                    brief,
+                    [],
+                    [],
+                    True,
+                    run_state=state,
+                    trace=trace,
+                    incidents=[],
+                )
         if not guard.allowed:
             state.transition(RunStatus.ABORTED)
             from verilit.models import LiteratureBrief

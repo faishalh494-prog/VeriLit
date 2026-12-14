@@ -391,3 +391,30 @@ def test_exactly_one_llm_call_per_plan():
     planner = ResearchPlanner(client)
     planner.plan(_make_request())
     assert client.call_count == 1
+
+
+def test_native_openalex_tool_call_is_validated():
+    class ToolClient:
+        def generate(self, prompt, **kwargs):
+            return SimpleNamespace(tool_calls=[{
+                "name": "openalex_search",
+                "arguments": {"query": "caffeine attention studies"},
+            }])
+
+    plan = ResearchPlanner(ToolClient()).plan_with_openalex_tool(_make_request())
+    assert plan.queries[0].query_text == "caffeine attention studies"
+
+
+def test_native_openalex_tool_call_retries_once_then_fails():
+    class NoToolClient:
+        def __init__(self):
+            self.call_count = 0
+
+        def generate(self, prompt, **kwargs):
+            self.call_count += 1
+            return SimpleNamespace(tool_calls=None)
+
+    client = NoToolClient()
+    with pytest.raises(PlannerValidationError):
+        ResearchPlanner(client).plan_with_openalex_tool(_make_request())
+    assert client.call_count == 2
