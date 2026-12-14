@@ -1,4 +1,18 @@
-﻿.env
+.env
 .venv/
 __pycache__/
 *.pyc
+
+# VeriLit additions
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+dist/
+build/
+*.egg-info/
+results/*
+!results/.gitkeep

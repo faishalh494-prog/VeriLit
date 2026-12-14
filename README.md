@@ -1,28 +1,132 @@
-﻿# CiteTrail — Evidence-Locked Research Agent
+# VeriLit — Evidence-Governed Academic Literature Research Assistant
 
-CiteTrail is an evidence-locked academic research assistant built with IBM watsonx.ai (`ibm/granite-4-h-small`), the OpenAlex Works API, Python, and Streamlit. Every synthesized literature answer is strictly grounded in live peer-reviewed abstracts retrieved via native LLM tool calling, eliminating fabricated citations and unverified claims.
+VeriLit accepts a research question, creates a structured research plan, searches academic literature via the OpenAlex API, extracts claims and their supporting evidence spans, runs deterministic verification, and generates a traceable research report.
 
-## Architecture Overview
+Built on IBM watsonx.ai (`ibm/granite-4-h-small`), IBM Cloud IAM, the OpenAlex Works API, and Streamlit.
 
-1. **Query & Tool Invocation (`ibm/granite-4-h-small` on IBM Cloud `us-south`):** Converts a research question into a structured `search_openalex_papers` function call.
-2. **Evidence Retrieval & Abstract Reconstruction (`agent.py`):** Queries OpenAlex for peer-reviewed works, decodes `abstract_inverted_index` payloads into plain text, and assigns deterministic reference tags (`[P1]..[Pn]`).
-3. **Evidence-Locked Synthesis (`agent.py`):** Feeds the verified JSON evidence back to Granite (`role: "tool"`) under strict grounding rules requiring inline `[Pn]` citations and explicit disclosure when evidence is insufficient.
-4. **Interactive Audit UI (`app.py`):** Displays the synthesized answer alongside expandable OpenAlex source cards (authors, citation counts, clickable DOIs, OpenAlex IDs, and reconstructed abstracts) and exports a downloadable `.json` audit trail.
+---
 
-## Project Structure
+## What is implemented
 
-- `agent.py` — IBM IAM auth, Granite tool-calling loop, OpenAlex search & abstract reconstruction
-- `app.py` — Streamlit frontend with evidence trail cards and JSON audit export
-- `.env` — Local API credentials (excluded from Git via `.gitignore`)
-- `.gitignore` — Protects `.env`, `.venv`, and cache files
-- `README.md` — Project documentation
+| Component | Status |
+|---|---|
+| CiteTrail legacy agent (IBM Granite + OpenAlex tool call) | ✅ Operational |
+| CiteTrail Streamlit UI with evidence trail | ✅ Operational |
+| VeriLit project scaffold and module structure | ✅ M0 complete |
+| Configuration module (`verilit/config.py`) | ✅ M1 complete |
+| Credential redaction utilities (`verilit/security/redact.py`) | ✅ M1 complete |
+| Dependency pinning and `.env.example` | ✅ M1 complete |
+| OpenAlex credential moved to Authorization header | ✅ M1 complete |
+| VeriLit multi-agent orchestrator | 🔲 Planned M2+ |
+| Deterministic evidence verifier | 🔲 Planned M2+ |
+| Planner / Reader / Judge / Synthesizer agents | 🔲 Planned M2+ |
+| VeriLit report renderer | 🔲 Planned M2+ |
 
-## Setup & Execution (Windows)
+---
 
-1. Create and activate virtual environment:
-   `python -m venv .venv` and `.\.venv\Scripts\Activate.ps1`
-2. Install dependencies:
-   `pip install requests python-dotenv streamlit`
-3. Configure `.env` with `WATSONX_API_KEY`, `WATSONX_PROJECT_ID`, and `OPENALEX_API_KEY`.
-4. Launch the application:
-   `streamlit run app.py`
+## Setup
+
+**Requirements:** Python 3.12+ · pip
+
+### 1. Clone and create a virtual environment
+
+```
+git clone <repo-url>
+cd CiteTrail
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1   # Windows PowerShell
+```
+
+### 2. Install dependencies
+
+```
+pip install -r requirements-dev.txt
+```
+
+### 3. Configure environment
+
+```
+copy .env.example .env
+```
+
+Edit `.env` and fill in your credentials:
+
+```
+WATSONX_API_KEY=your-ibm-cloud-api-key
+WATSONX_PROJECT_ID=your-watsonx-project-id
+OPENALEX_API_KEY=your-openalex-api-key   # optional for public access
+```
+
+To run without IBM or OpenAlex credentials (demo/offline mode):
+
+```
+DEMO_MODE=true
+```
+
+### 4. Run the CiteTrail application
+
+```
+streamlit run app.py
+```
+
+### 5. Run the test suite
+
+```
+pytest tests/
+```
+
+---
+
+## Environment variables
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `WATSONX_API_KEY` | Live mode | — | IBM Cloud API key |
+| `WATSONX_PROJECT_ID` | Live mode | — | watsonx.ai project ID |
+| `WATSONX_URL` | No | `https://us-south.ml.cloud.ibm.com` | watsonx.ai endpoint |
+| `WATSONX_MODEL_ID` | No | `ibm/granite-4-h-small` | Granite model ID |
+| `WATSONX_API_VERSION` | No | `2024-03-19` | API version string |
+| `OPENALEX_API_KEY` | No | — | OpenAlex API key (polite pool) |
+| `CROSSREF_MAILTO` | No | — | Email for OpenAlex polite pool |
+| `DEMO_MODE` | No | `false` | Skip live credential checks |
+| `MAX_RUNS_PER_SESSION` | No | `3` | Max VeriLit runs per session |
+| `DAILY_RUN_CAP` | No | `20` | Max runs in a 24-hour window |
+| `RUN_TOKEN_BUDGET` | No | `8000` | Max tokens per VeriLit run |
+
+Never commit your `.env` file. It is excluded by `.gitignore`.
+
+---
+
+## Project structure
+
+```
+CiteTrail/
+├── agent.py          Legacy CiteTrail agent (IBM Granite + OpenAlex)
+├── app.py            CiteTrail Streamlit frontend
+├── verilit/          VeriLit multi-agent system (M2+ implementation)
+│   ├── config.py     Centralised configuration
+│   ├── security/     Redaction, guardrails, injection detection
+│   ├── agents/       Planner, Reader, Judge, Synthesizer (planned)
+│   ├── verify/       Deterministic evidence verifier (planned)
+│   ├── llm/          IBM watsonx.ai client (planned)
+│   └── ...
+├── tests/            Unit and integration tests
+├── docs/             Architecture, security, handoff documentation
+└── AGENTS.md         Project engineering rules
+```
+
+---
+
+## Limitations and scope
+
+- VeriLit searches OpenAlex abstracts only. Full paper text is not retrieved.
+- Verification quality depends on abstract completeness in OpenAlex.
+- The system does not guarantee zero hallucinations. The verifier flags unsupported claims; it does not eliminate all model errors.
+- OpenAlex covers a broad range of academic works. Coverage of any specific field may vary.
+- The VeriLit multi-agent pipeline is not yet implemented. The current operational application is CiteTrail (legacy).
+
+---
+
+## Licence
+
+MIT — see [LICENSE](LICENSE).
