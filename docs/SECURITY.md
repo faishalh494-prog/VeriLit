@@ -18,6 +18,8 @@
 | Unknown source markers | Trusted SourceRegistry resolution only |
 | Report sentence mixing | Sentence-level grounding and rejected-claim shingle checks |
 | OpenAlex host/key misuse | Allowed host list, Authorization header, strict response parsing |
+| Untrusted demo/source text | Streamlit escaping, text/code display and no executable HTML injection |
+| Credential leakage | Environment/Streamlit Secrets, redaction helpers and production secret scanning |
 
 ## Credential Handling
 

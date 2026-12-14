@@ -5,6 +5,12 @@
 
 ---
 
+## Agent Contribution Record
+
+No Antigravity implementation contribution is recorded in the current repository or local session
+history reviewed for this release. The absence of a contribution entry must not be interpreted as
+implementation by Antigravity.
+
 ## M0 — Repository Scaffolding | 2026-12-14
 
 ### Decision: Custom state-machine orchestrator

@@ -1,8 +1,11 @@
-# VeriLit — Evidence-Governed Academic Literature Research Assistant
+# VeriLit — Evidence-Governed Academic Research Intelligence
 
-VeriLit accepts a research question, creates a structured research plan, searches academic literature via the OpenAlex API, extracts claims and their supporting evidence spans, runs deterministic verification, and generates a traceable research report.
+VeriLit plans and executes evidence-bounded literature research. It combines a custom Python
+state machine, deterministic source and claim verification, advisory LLM assessment and a
+validated literature-report contract.
 
-Built on IBM watsonx.ai (`ibm/granite-4-h-small`), IBM Cloud IAM, the OpenAlex Works API, and Streamlit.
+It is designed to preserve uncertainty and abstain when evidence is insufficient. It does not
+claim comprehensive coverage or perfect factual accuracy.
 
 ---
 
@@ -10,18 +13,15 @@ Built on IBM watsonx.ai (`ibm/granite-4-h-small`), IBM Cloud IAM, the OpenAlex W
 
 | Component | Status |
 |---|---|
-| CiteTrail legacy agent (IBM Granite + OpenAlex tool call) | ✅ Operational |
-| CiteTrail Streamlit UI with evidence trail | ✅ Operational |
-| VeriLit project scaffold and module structure | ✅ M0 complete |
-| Configuration module (`verilit/config.py`) | ✅ M1 complete |
-| Credential redaction utilities (`verilit/security/redact.py`) | ✅ M1 complete |
-| Dependency pinning and `.env.example` | ✅ M1 complete |
-| OpenAlex credential moved to Authorization header | ✅ M1 complete |
-| VeriLit multi-agent orchestrator | ✅ M5 runtime implemented |
-| Deterministic evidence verifier | ✅ Implemented |
-| Planner / Reader / Judge / Synthesizer agents | ✅ Implemented; live availability unverified |
-| VeriLit report renderer | ✅ Structured LiteratureBrief |
-| DEMO_MODE fixture replay | ✅ Offline |
+| M0 preflight close-out | Implemented; live external checks pending |
+| Configuration and redaction | Implemented |
+| OpenAlex retrieval and reliability controls | Implemented; live smoke pending |
+| Deterministic evidence verifier | Implemented |
+| Planner, Reader, Judge and Synthesizer | Implemented; live provider behavior unverified |
+| Seven-section Streamlit workspace | Implemented |
+| DEMO_MODE fixture replay | Implemented and offline-tested |
+| Reproducible M7 evaluation harness | Implemented with unknown/live measurements preserved |
+| Streamlit deployment preparation | Implemented; public deployment pending |
 
 ---
 
@@ -58,7 +58,7 @@ WATSONX_PROJECT_ID=your-watsonx-project-id
 OPENALEX_API_KEY=your-openalex-api-key   # optional for public access
 ```
 
-To run without IBM or OpenAlex credentials (demo/offline mode):
+To run without IBM or OpenAlex credentials:
 
 ```
 DEMO_MODE=true
@@ -70,10 +70,12 @@ DEMO_MODE=true
 streamlit run app.py
 ```
 
-### 5. Run the test suite
+### 5. Run tests and offline evaluation
 
 ```
-pytest tests/
+pytest tests/unit/ -q
+pytest tests/integration/ -q
+python -m eval.evaluate
 ```
 
 ---
@@ -104,14 +106,17 @@ Never commit your `.env` file. It is excluded by `.gitignore`.
 VeriLit/
 ├── agent.py          Legacy agent (IBM Granite + OpenAlex) — preserved from CiteTrail
 ├── app.py            Streamlit frontend
-├── verilit/          VeriLit multi-agent system (M2+ implementation)
+├── verilit/          VeriLit evidence-governed system
 │   ├── config.py     Centralised configuration
 │   ├── security/     Redaction, guardrails, injection detection
-│   ├── agents/       Planner, Reader, Judge, Synthesizer (planned)
-│   ├── verify/       Deterministic evidence verifier (planned)
-│   ├── llm/          IBM watsonx.ai client (planned)
+│   ├── agents/       Planner, Reader, Judge, Synthesizer
+│   ├── verify/       Deterministic evidence verifier
+│   ├── llm/          IBM watsonx.ai client
+│   ├── ui/           M6 presentation components
 │   └── ...
 ├── tests/            Unit and integration tests
+├── eval/             Reproducible M7 offline evaluation assets
+├── results/          Machine-readable offline evaluation outputs
 ├── docs/             Architecture, security, handoff documentation
 └── AGENTS.md         Project engineering rules
 ```

@@ -7,7 +7,22 @@
 
 ## Current Milestone
 
-**M5 — Independent Verification and Grounded Synthesis — COMPLETE**
+**M9 — Release readiness — locally complete; external gates pending**
+
+## Final verified milestone status
+
+| Milestone | Implementation | Tested locally | Live verified | Status |
+|---|---|---|---|---|
+| M0 | Preflight close-out | Branch/tag/config checks | No | PARTIAL |
+| M1 | Hardening/configuration | Unit suite | No | IMPLEMENTED |
+| M2 | Contracts/immutable registry | Unit suite | No | IMPLEMENTED |
+| M3 | OpenAlex reliability | Mocked tests | No | IMPLEMENTED / LIVE_PENDING |
+| M4 | Deterministic verification | Unit suite | No | IMPLEMENTED |
+| M5 | Agents and orchestrator | Unit/integration suites | No | IMPLEMENTED / LIVE_PENDING |
+| M6 | Seven-section Streamlit UI | UI/browser review | No | IMPLEMENTED |
+| M7 | Offline evaluation harness | Evaluation runner/tests | No | IMPLEMENTED / HUMAN_REVIEW_PENDING |
+| M8 | Deployment readiness | Installation/startup verification | No | PREPARED / DEPLOYMENT_PENDING |
+| M9 | Release docs/diagrams | Documentation checks | No | IMPLEMENTED |
 
 ## M6 — Premium Interface
 
@@ -19,6 +34,26 @@ Status: implementation complete; screenshot review performed with the integrated
 - Added Plan Trace, Sources, Claims & Evidence, Final Report, Verification Dashboard, Run Health and Downloads.
 - Added markdown/JSON exports from report data.
 - Added Streamlit UI tests and actual browser screenshots for desktop and narrow layouts.
+
+## M7–M9 Final Status
+
+| Milestone | Implementation | Tests | Live verification | Remaining blocker |
+|---|---|---|---|---|
+| M7 Evaluation | Offline dataset and runner implemented | Unit/evaluation tests | Not live | Human review and live/baseline measurements |
+| M8 Deployment | Streamlit configuration and instructions prepared | Local startup test | Not deployed | Deployment account and authorization |
+| M9 Release documentation | Release docs and diagrams finalized | Documentation checks | Not applicable | No external release gate until M8 |
+
+## Final test evidence
+
+- Unit suite: `285 passed`
+- Integration suite: `9 passed`
+- Offline M7 evaluation: `m7-v1`, 10 questions, 10/10 fixture reports locally accepted
+- Human claim-support precision: unknown
+- Measured live token usage: unknown
+- Production secret scan: clean at the latest pre-commit review
+- Fresh isolated dependency install: passed
+- DEMO_MODE startup in isolated environment: passed
+- Screenshot review: plan, sources, claims/evidence, final report, verification, run health, downloads and 390px narrow layout
 
 ## M0 Preflight Close-Out
 

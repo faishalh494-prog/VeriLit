@@ -27,3 +27,19 @@ Live IBM/OpenAlex acceptance remains pending and was not attempted.
 - Desktop screens reviewed: first screen, Sources, Claims & Evidence, Final Report and Verification Dashboard.
 - Narrow responsive layout reviewed at 390×844.
 - Live provider startup calls were not made.
+
+## M7–M9 Release Work — 14 December 2026
+
+- Added a versioned ten-question offline evaluation dataset.
+- Added a reproducible offline evaluation runner and Wilson confidence helper.
+- Added a human-review CSV template that remains awaiting review.
+- Added Streamlit deployment readiness configuration and deployment instructions.
+- Updated architecture, course mapping, security, README and handoff documentation.
+- Added editable Mermaid presentation diagrams.
+- Added native Watsonx tool-call parsing and tool-schema payload support.
+- Added runtime budget boundary tests and the 15,000-token live safe-threshold guard.
+- Added native Watsonx tool-call parsing and tool-schema payload support with offline tests.
+- Added the ten-question offline M7 evaluation runner and machine-readable outputs.
+- Prepared Streamlit deployment configuration and deployment instructions.
+- Captured and reviewed desktop/narrow DEMO_MODE screenshots for all seven sections.
+- Verified pinned dependencies install in an isolated virtual environment and the app starts in DEMO_MODE.

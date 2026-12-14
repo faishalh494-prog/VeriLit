@@ -76,6 +76,21 @@ Orchestrator (state_machine)
 - Crossref integration (future optional)
 - BibTeX export (future optional)
 
+## Runtime and UI Boundaries
+
+The orchestrator owns planning, discovery, reading, verification, judging, synthesis and final
+validation. `app.py` only collects input, selects DEMO_MODE or live availability, invokes the
+orchestrator and renders an approved `M5PipelineResult`. It does not discover sources, verify
+claims or make provider requests directly.
+
+DEMO_MODE reads committed fixtures and never requires credentials or network access.
+
+## M7 Evaluation
+
+The `eval/` package runs reproducible fixture-backed measurements only. Unknown human support,
+baseline, live latency and measured token usage remain unknown. Evaluation outputs do not
+represent live provider performance.
+
 ---
 
 _Full implementation details to be added during M1 and subsequent milestones._
