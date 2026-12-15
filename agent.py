@@ -1,8 +1,12 @@
-﻿import os
+import os
 import json
+import logging
 import time
+import uuid
+
 import requests
 from dotenv import load_dotenv
+from verilit.security.redact import redact_text
 
 load_dotenv()
 
@@ -50,21 +54,31 @@ def reconstruct_abstract(inverted_index: dict) -> str:
     return " ".join(position_word[i] for i in sorted(position_word))
 
 
+_logger = logging.getLogger(__name__)
+
+
 def search_openalex_papers(query: str, max_results: int = 5) -> dict:
     """Search OpenAlex works and return verified metadata + reconstructed abstracts."""
     max_results = max(1, min(int(max_results), 8))
-    params = {
+    params: dict = {
         "search": query,
         "per-page": max_results,
-        "api_key": OPENALEX_API_KEY,
     }
-    resp = requests.get(
-        "https://api.openalex.org/works",
-        params=params,
-        headers={"User-Agent": "CiteTrail-ResearchAgent/1.0"},
-        timeout=20,
-    )
-    resp.raise_for_status()
+    headers: dict = {"User-Agent": "CiteTrail-ResearchAgent/1.0"}
+    if OPENALEX_API_KEY:
+        headers["Authorization"] = f"Bearer {OPENALEX_API_KEY}"
+    try:
+        resp = requests.get(
+            "https://api.openalex.org/works",
+            params=params,
+            headers=headers,
+            timeout=20,
+        )
+        resp.raise_for_status()
+    except requests.RequestException as exc:
+        trace_id = uuid.uuid4().hex[:8]
+        _logger.error("OpenAlex request failed [trace=%s]: %s", trace_id, redact_text(str(exc)))
+        raise RuntimeError(f"OpenAlex retrieval failed (trace {trace_id}).") from None
     data = resp.json()
 
     papers = []
