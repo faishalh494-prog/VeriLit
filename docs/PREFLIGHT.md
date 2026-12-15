@@ -71,3 +71,15 @@ Local configuration evidence:
 **PARTIAL — external preflight evidence pending.**
 
 M0 must not be marked fully complete while mandatory live evidence for model discovery, tool-schema chat calling, OpenAlex Bearer authentication, Lite quota and Bob sign-in remains blocked or unavailable.
+
+
+## Attachment packaging audit — 2026-12-15
+
+The uploaded source archive was independently inspected in an isolated working copy. No `.env` file or provider credential was supplied in the archive. No live IBM, IAM or OpenAlex requests were made. The configured model ID and API schema were not live-verified.
+
+Local source verification after the packaging fixes: 300 non-UI unit tests passed; 11 integration tests passed; Python compileall passed; the single-fixture M7 smoke runner completed. Streamlit UI runtime tests were not executed because Streamlit was unavailable in the packaging environment and package installation could not reach the package index.
+
+The native Granite `openalex_search` tool-call path is now used by the production orchestrator, with a deterministic original-question fallback after the Planner's bounded retry. The provider/tool behavior remains mocked/offline verified only.
+
+
+Final packaging regression run on 2026-12-15: 300 non-UI unit tests and 11 integration tests passed after the evidence-ledger/audit-manifest export was added. The fixture smoke run completed; no live provider requests were made.

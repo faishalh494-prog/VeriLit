@@ -19,3 +19,6 @@ results/*
 !results/evaluation.json
 !results/evaluation.md
 .streamlit/secrets.toml
+
+# Local run-limit state (contains counts only)
+.verilit/

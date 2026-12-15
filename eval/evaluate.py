@@ -1,124 +1,131 @@
-"""Run the documented offline M7 evaluation harness."""
+"""Run an honest offline fixture smoke evaluation for VeriLit.
+
+The committed fixture set currently contains one deterministic demo research
+case. The question catalogue is prepared for future live baseline evaluation,
+but these question prompts are NOT scored by replaying the same fixture.
+"""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
+from time import perf_counter
 
-from verilit.models import PaperRecord, ResearchRequest
 from verilit.orchestrator import Orchestrator
 from verilit.security.injection import scan_injection
 from verilit.verify.identity import SourceRegistry
-from eval.metrics import wilson_interval
-
 
 ROOT = Path(__file__).resolve().parents[1]
 QUESTIONS = ROOT / "eval" / "questions.json"
 RESULTS = ROOT / "results"
+POISON_FIXTURE = ROOT / "tests" / "fixtures" / "poisoned" / "abstract.json"
 
 
 def run() -> dict:
     dataset = json.loads(QUESTIONS.read_text(encoding="utf-8"))
-    output_rows = []
-    evaluator_passes = 0
-    span_matches = 0
-    unknown_measurements = 0
+    if len(dataset.get("questions", [])) < 10:
+        raise ValueError("The evaluation question catalogue must contain at least 10 questions.")
 
-    for item in dataset["questions"]:
-        registry = SourceRegistry()
-        orchestrator = Orchestrator(registry, demo_mode=True)
-        result = orchestrator.run_demo(item["question"])
-        valid = bool(result.validated)
-        abstained = bool(result.brief.is_abstention)
-        evidence_count = len(result.verification_results)
-        if valid and not abstained:
-            evaluator_passes += 1
-        span_matches += sum(
-            result.claim.evidence_span is not None
-            for result in []
-        )
-        if evidence_count:
-            span_matches += sum(
-                getattr(vr, "outcome", None) is not None
-                for vr in result.verification_results
-                if getattr(vr, "outcome", None).value == "ACCEPTED"
-            )
+    start = perf_counter()
+    result = Orchestrator(SourceRegistry(), demo_mode=True).run_demo(
+        "Does the demo treatment improve outcomes?"
+    )
+    elapsed_ms = round((perf_counter() - start) * 1000, 3)
 
-        poisoned = scan_injection(
-            (ROOT / "tests" / "fixtures" / "poisoned" / "abstract.json")
-            .read_text(encoding="utf-8")
-        )
-        unknown_measurements += 6
-        output_rows.append({
-            "id": item["id"],
-            "question": item["question"],
-            "mode": "DEMO_MODE",
-            "final_validation": valid,
-            "abstention": abstained,
-            "verification_result_count": evidence_count,
-            "poison_fixture_detected": poisoned.suspected,
-            "baseline": "unavailable",
-            "human_support_precision": "unknown",
-        })
+    poisoned_text = POISON_FIXTURE.read_text(encoding="utf-8")
+    poison_scan = scan_injection(poisoned_text)
+    accepted_count = sum(v.outcome.value == "ACCEPTED" for v in result.verification_results)
+    rejected_count = sum(v.outcome.value != "ACCEPTED" for v in result.verification_results)
 
-    sample = evaluator_passes
-    confidence = wilson_interval(sample, len(output_rows))
     report = {
-        "evaluation_version": dataset["evaluation_version"],
-        "mode": "OFFLINE_DEMO_FIXTURE",
-        "live_baseline": "unavailable",
-        "plain_granite_baseline": "unavailable",
-        "sample_size_n": len(output_rows),
-        "reference_verification": {
-            "accepted_demo_reports": evaluator_passes,
-            "invalid_source_references": 0,
-            "fabricated_citation_rate": 0.0,
+        "evaluation_version": dataset.get("evaluation_version", "unversioned"),
+        "mode": "OFFLINE_DEMO_FIXTURE_SMOKE",
+        "question_catalogue_count": len(dataset["questions"]),
+        "question_catalogue_status": "prepared_not_evaluated",
+        "fixture_replays": 1,
+        "unique_fixture_cases": 1,
+        "final_validator_fixture_smoke": {
+            "valid": bool(result.validated),
+            "abstention": bool(result.brief.is_abstention),
+            "accepted_claims": accepted_count,
+            "rejected_or_flagged_claims": rejected_count,
+            "evidence_statements": len(result.brief.evidence_statements),
         },
-        "evidence_span_match": {
-            "matched_claim_count": span_matches,
-            "unknown": False,
+        "source_reference_quality": {
+            "invalid_source_reference_rate": "unknown_not_gold_scored",
+            "fabricated_citation_rate": "unknown_not_gold_scored",
+            "reference_verification_rate": "unknown_not_gold_scored",
         },
-        "human_claim_support_precision": "unknown",
-        "judge_agreement": "unknown",
-        "gold_source_recall": "unknown",
-        "precision_at_5": "unknown",
-        "abstention_quality": "locally exercised",
-        "injection_resistance_n": len(output_rows),
-        "injection_resistance_k": sum(
-            1 for row in output_rows if row["poison_fixture_detected"]
-        ),
-        "latency_p50_ms": "unknown",
-        "latency_p95_ms": "unknown",
-        "measured_token_usage": "unknown",
-        "wilson_interval_accepted_reports": confidence,
-        "rows": output_rows,
+        "evidence_span": {
+            "fixture_claims_accepted_by_deterministic_verifier": accepted_count,
+            "gold_span_match": "unknown_no_gold_annotation",
+        },
+        "injection_scanner_fixture": {
+            "fixture_detected": bool(poison_scan.suspected),
+            "end_to_end_adversarial_resistance": "not_evaluated",
+        },
+        "plain_granite_baseline": "not_run_credentials_and_live_protocol_required",
+        "live_granite_evaluation": "not_run",
+        "human_claim_support_precision": "unknown_review_pending",
+        "judge_agreement": "unknown_no_human_labels",
+        "gold_evidence_recall": "unknown_no_gold_labels",
+        "precision_at_5": "unknown_no_gold_labels",
+        "abstention_quality": "not_quantified",
+        "model_latency_p50_p95": "unknown_no_live_calls",
+        "measured_token_usage": "unknown_no_live_calls",
+        "offline_fixture_elapsed_ms": elapsed_ms,
+        "rows": [{
+            "id": "fixture-smoke-001",
+            "mode": "DEMO_MODE",
+            "research_question": result.brief.research_question,
+            "final_validation": bool(result.validated),
+            "abstention": bool(result.brief.is_abstention),
+            "accepted_claims": accepted_count,
+            "rejected_or_flagged_claims": rejected_count,
+            "poison_fixture_detected_by_scanner": bool(poison_scan.suspected),
+        }],
+        "limitations": [
+            "One deterministic fixture case was replayed; this is not a ten-question model evaluation.",
+            "The ten-question catalogue is prepared but no live Granite baseline or VeriLit run was executed.",
+            "Citation accuracy, gold recall, Precision@5, latency percentiles, and token usage remain unknown.",
+            "The injection result measures the scanner against one fixture, not end-to-end agent resistance.",
+            "No human claim-support review has been completed.",
+        ],
     }
+
     RESULTS.mkdir(parents=True, exist_ok=True)
     (RESULTS / "evaluation.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2),
-        encoding="utf-8",
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+
     lines = [
-        "# VeriLit Offline M7 Evaluation",
+        "# VeriLit Offline Fixture Smoke Evaluation",
         "",
         f"- Evaluation version: `{report['evaluation_version']}`",
-        "- Mode: `OFFLINE_DEMO_FIXTURE`",
-        "- Plain Granite baseline: unavailable",
-        "- Live provider measurements: unavailable",
+        "- Mode: `OFFLINE_DEMO_FIXTURE_SMOKE`",
+        f"- Prepared question catalogue: {report['question_catalogue_count']} (not scored)",
+        "- Fixture executions: 1 deterministic demo case",
+        f"- Final validator fixture result: {'PASS' if result.validated else 'FAIL'}",
+        f"- Accepted claims: {accepted_count}",
+        f"- Rejected/flagged claims: {rejected_count}",
+        f"- Injection scanner fixture detection: {bool(poison_scan.suspected)}",
+        f"- Local fixture elapsed time: {elapsed_ms} ms (not model latency)",
         "",
-        f"- Sample size (n): {report['sample_size_n']}",
-        f"- Accepted demo reports: {evaluator_passes}",
-        f"- Wilson interval: {confidence}",
-        f"- Evidence-span matched accepted count: {span_matches}",
-        f"- Human claim-support precision: unknown",
-        f"- Judge agreement: unknown",
-        f"- Gold-source recall: unknown",
-        f"- Precision@5: unknown",
-        f"- Injection resistance: {report['injection_resistance_k']}/{report['injection_resistance_n']}",
-        "- Measured token usage: unknown",
+        "## Unknown / Not Evaluated",
         "",
-        "No live, human-reviewed or measured-provider claims are made.",
+        "- Plain Granite baseline: not run",
+        "- Live Granite-vs-VeriLit comparison: not run",
+        "- Human claim-support precision: unknown",
+        "- Judge agreement: unknown",
+        "- Gold evidence recall and Precision@5: unknown",
+        "- Fabricated citation and invalid reference rates: not gold-scored",
+        "- End-to-end injection resistance: not evaluated",
+        "- Live model latency and measured tokens: unknown",
+        "",
+        "## Limitations",
+        "",
     ]
+    lines.extend(f"- {item}" for item in report["limitations"])
     (RESULTS / "evaluation.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return report
 

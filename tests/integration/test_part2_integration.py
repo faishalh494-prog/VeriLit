@@ -232,3 +232,126 @@ def test_demo_mode_offline_replay():
     result = orch.run_demo()
     assert result.brief.demo_mode
     assert result is not None
+
+
+def test_orchestrator_uses_native_tool_call_then_deterministic_question_fallback():
+    from verilit.agents.planner import ResearchPlanner
+
+    class NoToolClient:
+        def __init__(self):
+            self.call_count = 0
+
+        def generate(self, prompt, **kwargs):
+            self.call_count += 1
+            return type("Response", (), {"tool_calls": None})()
+
+    client = NoToolClient()
+    planner = ResearchPlanner(client)
+    searched = []
+    registry = SourceRegistry()
+    orch = Orchestrator(
+        registry,
+        planner=planner,
+        reader=Reader([]),
+        discover_fn=lambda query, registry: searched.append(query) or [],
+    )
+    question = "Does treatment improve outcomes in studies?"
+    result = orch.run_research(ResearchRequest(question=question))
+
+    assert client.call_count == 2  # one bounded retry, no third model request
+    assert result.run_state.search_plan.queries[0].query_text == question
+    assert searched[0] == question
+    assert any(event.stage == "planning" and event.outcome == "deterministic_tool_fallback"
+               for event in result.trace.events)
+
+
+def test_openalex_429_after_first_query_preserves_partial_evidence():
+    from unittest.mock import patch
+    import requests
+    from verilit.models import Claim, EvidenceSpan, SearchPlan, SearchQuery
+    from verilit.tools.openalex import discover_papers
+
+    abstract = "A treatment improved outcomes by 20 percent in the study."
+    inverted = {}
+    for pos, word in enumerate(abstract.split()):
+        inverted.setdefault(word, []).append(pos)
+    work = {
+        "id": "https://openalex.org/W200",
+        "doi": "https://doi.org/10.1234/w200",
+        "title": "Treatment outcome study",
+        "publication_year": 2025,
+        "abstract_inverted_index": inverted,
+        "authorships": [],
+        "cited_by_count": 4,
+        "is_retracted": False,
+        "type": "article",
+    }
+
+    class Response:
+        def __init__(self, status, payload=None):
+            self.status_code = status
+            self.headers = {"Retry-After": "0"} if status == 429 else {}
+            self._payload = payload or {"results": [], "meta": {"count": 0}}
+            self.text = "rate limited" if status == 429 else "ok"
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise requests.HTTPError("rate limited", response=self)
+
+        def json(self):
+            return self._payload
+
+    response_sequence = [
+        Response(200, {"results": [work], "meta": {"count": 1}}),
+        Response(429), Response(429), Response(429),
+        Response(200, {"results": [], "meta": {"count": 0}}),
+    ]
+
+    class TwoQueryPlanner:
+        def plan(self, request):
+            return SearchPlan(queries=[
+                SearchQuery(query_text="treatment primary study"),
+                SearchQuery(query_text="treatment secondary study"),
+            ])
+
+    class EvidenceReader:
+        def read_papers(self, papers):
+            output = []
+            for item in papers:
+                c = Claim(
+                    claim_id="C0001",
+                    claim_text="A treatment improved outcomes by 20 percent.",
+                    source_paper_id=item.openalex_id,
+                    evidence_span=EvidenceSpan(
+                        paper_openalex_id=item.openalex_id,
+                        span_text="A treatment improved outcomes by 20 percent in the study",
+                        char_start=0,
+                        char_end=56,
+                    ),
+                )
+                output.append(ReaderResult([c]))
+            return output
+
+    registry = SourceRegistry()
+    calls = []
+
+    def discover(query, registry):
+        calls.append(query)
+        return discover_papers(
+            query,
+            registry=registry,
+            sleep=lambda _: None,
+            jitter=lambda _a, _b: 0,
+        )
+
+    orch = Orchestrator(registry, planner=TwoQueryPlanner(), reader=EvidenceReader(), discover_fn=discover)
+    with patch("verilit.tools.openalex.requests.get", side_effect=response_sequence):
+        result = orch.run_research(ResearchRequest(question="Does treatment improve outcomes in studies?"))
+
+    assert len(calls) == 3  # two planned queries plus one bounded low-coverage reformulation
+    assert len(response_sequence) == 5
+    assert len(result.run_state.papers) == 1
+    assert result.run_state.papers[0].openalex_id == "https://openalex.org/W200"
+    assert any("DISCOVERY_QUERY_FAILED" in warning for warning in result.run_state.warnings)
+    assert not result.brief.is_abstention
+    assert result.validated

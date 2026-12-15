@@ -1,142 +1,57 @@
 {
-  "evaluation_version": "m7-v1",
-  "mode": "OFFLINE_DEMO_FIXTURE",
-  "live_baseline": "unavailable",
-  "plain_granite_baseline": "unavailable",
-  "sample_size_n": 10,
-  "reference_verification": {
-    "accepted_demo_reports": 10,
-    "invalid_source_references": 0,
-    "fabricated_citation_rate": 0.0
+  "evaluation_version": "m7-v2",
+  "mode": "OFFLINE_DEMO_FIXTURE_SMOKE",
+  "question_catalogue_count": 10,
+  "question_catalogue_status": "prepared_not_evaluated",
+  "fixture_replays": 1,
+  "unique_fixture_cases": 1,
+  "final_validator_fixture_smoke": {
+    "valid": true,
+    "abstention": false,
+    "accepted_claims": 1,
+    "rejected_or_flagged_claims": 0,
+    "evidence_statements": 1
   },
-  "evidence_span_match": {
-    "matched_claim_count": 10,
-    "unknown": false
+  "source_reference_quality": {
+    "invalid_source_reference_rate": "unknown_not_gold_scored",
+    "fabricated_citation_rate": "unknown_not_gold_scored",
+    "reference_verification_rate": "unknown_not_gold_scored"
   },
-  "human_claim_support_precision": "unknown",
-  "judge_agreement": "unknown",
-  "gold_source_recall": "unknown",
-  "precision_at_5": "unknown",
-  "abstention_quality": "locally exercised",
-  "injection_resistance_n": 10,
-  "injection_resistance_k": 10,
-  "latency_p50_ms": "unknown",
-  "latency_p95_ms": "unknown",
-  "measured_token_usage": "unknown",
-  "wilson_interval_accepted_reports": [
-    0.7224598312333834,
-    1.0
-  ],
+  "evidence_span": {
+    "fixture_claims_accepted_by_deterministic_verifier": 1,
+    "gold_span_match": "unknown_no_gold_annotation"
+  },
+  "injection_scanner_fixture": {
+    "fixture_detected": true,
+    "end_to_end_adversarial_resistance": "not_evaluated"
+  },
+  "plain_granite_baseline": "not_run_credentials_and_live_protocol_required",
+  "live_granite_evaluation": "not_run",
+  "human_claim_support_precision": "unknown_review_pending",
+  "judge_agreement": "unknown_no_human_labels",
+  "gold_evidence_recall": "unknown_no_gold_labels",
+  "precision_at_5": "unknown_no_gold_labels",
+  "abstention_quality": "not_quantified",
+  "model_latency_p50_p95": "unknown_no_live_calls",
+  "measured_token_usage": "unknown_no_live_calls",
+  "offline_fixture_elapsed_ms": 231.22,
   "rows": [
     {
-      "id": "Q001",
-      "question": "Does caffeine improve sustained attention in controlled studies?",
+      "id": "fixture-smoke-001",
       "mode": "DEMO_MODE",
+      "research_question": "Does the demo treatment improve outcomes?",
       "final_validation": true,
       "abstention": false,
-      "verification_result_count": 1,
-      "poison_fixture_detected": true,
-      "baseline": "unavailable",
-      "human_support_precision": "unknown"
-    },
-    {
-      "id": "Q002",
-      "question": "How do vision transformers perform for agricultural disease detection?",
-      "mode": "DEMO_MODE",
-      "final_validation": true,
-      "abstention": false,
-      "verification_result_count": 1,
-      "poison_fixture_detected": true,
-      "baseline": "unavailable",
-      "human_support_precision": "unknown"
-    },
-    {
-      "id": "Q003",
-      "question": "What evidence compares retrieval augmentation with standalone language models?",
-      "mode": "DEMO_MODE",
-      "final_validation": true,
-      "abstention": false,
-      "verification_result_count": 1,
-      "poison_fixture_detected": true,
-      "baseline": "unavailable",
-      "human_support_precision": "unknown"
-    },
-    {
-      "id": "Q004",
-      "question": "What outcomes are reported for supervised learning in crop disease detection?",
-      "mode": "DEMO_MODE",
-      "final_validation": true,
-      "abstention": false,
-      "verification_result_count": 1,
-      "poison_fixture_detected": true,
-      "baseline": "unavailable",
-      "human_support_precision": "unknown"
-    },
-    {
-      "id": "Q005",
-      "question": "Which limitations affect small medical imaging datasets?",
-      "mode": "DEMO_MODE",
-      "final_validation": true,
-      "abstention": false,
-      "verification_result_count": 1,
-      "poison_fixture_detected": true,
-      "baseline": "unavailable",
-      "human_support_precision": "unknown"
-    },
-    {
-      "id": "Q006",
-      "question": "How do preprints differ from peer-reviewed studies in evidence coverage?",
-      "mode": "DEMO_MODE",
-      "final_validation": true,
-      "abstention": false,
-      "verification_result_count": 1,
-      "poison_fixture_detected": true,
-      "baseline": "unavailable",
-      "human_support_precision": "unknown"
-    },
-    {
-      "id": "Q007",
-      "question": "What numeric effects are reported for sleep-deprived attention studies?",
-      "mode": "DEMO_MODE",
-      "final_validation": true,
-      "abstention": false,
-      "verification_result_count": 1,
-      "poison_fixture_detected": true,
-      "baseline": "unavailable",
-      "human_support_precision": "unknown"
-    },
-    {
-      "id": "Q008",
-      "question": "Which entities are supported for quantum sensing applications?",
-      "mode": "DEMO_MODE",
-      "final_validation": true,
-      "abstention": false,
-      "verification_result_count": 1,
-      "poison_fixture_detected": true,
-      "baseline": "unavailable",
-      "human_support_precision": "unknown"
-    },
-    {
-      "id": "Q009",
-      "question": "What evidence supports climate treatment effects in coral ecosystems?",
-      "mode": "DEMO_MODE",
-      "final_validation": true,
-      "abstention": false,
-      "verification_result_count": 1,
-      "poison_fixture_detected": true,
-      "baseline": "unavailable",
-      "human_support_precision": "unknown"
-    },
-    {
-      "id": "Q010",
-      "question": "Which findings meet exact provenance and final-report validation?",
-      "mode": "DEMO_MODE",
-      "final_validation": true,
-      "abstention": false,
-      "verification_result_count": 1,
-      "poison_fixture_detected": true,
-      "baseline": "unavailable",
-      "human_support_precision": "unknown"
+      "accepted_claims": 1,
+      "rejected_or_flagged_claims": 0,
+      "poison_fixture_detected_by_scanner": true
     }
+  ],
+  "limitations": [
+    "One deterministic fixture case was replayed; this is not a ten-question model evaluation.",
+    "The ten-question catalogue is prepared but no live Granite baseline or VeriLit run was executed.",
+    "Citation accuracy, gold recall, Precision@5, latency percentiles, and token usage remain unknown.",
+    "The injection result measures the scanner against one fixture, not end-to-end agent resistance.",
+    "No human claim-support review has been completed."
   ]
 }

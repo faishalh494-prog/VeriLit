@@ -35,4 +35,10 @@ It must remain free of LLM calls and network calls at all times.
 
 ---
 
-_Full security specification to be completed during M1._
+## Verification boundaries and limitations
+
+- The source-text scanner is heuristic; it is one control, not a guarantee against every prompt-injection technique.
+- Model output is untrusted until source/claim/schema checks pass.
+- The final validator checks factual narrative fields against accepted claims and source provenance; it does not establish the truth of the underlying publication.
+- Live IBM/OpenAlex behavior and a third-party penetration test have not been verified in this package.
+- Never publish `.env`, IAM tokens, provider payloads containing secrets, or private user research content.

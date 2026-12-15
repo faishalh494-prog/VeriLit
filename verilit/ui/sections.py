@@ -8,7 +8,9 @@ from typing import Iterable
 import streamlit as st
 
 from verilit.models import VerificationOutcome
-from verilit.report.render import render_json, render_markdown
+from verilit.report.render import (
+    render_audit_manifest, render_evidence_ledger_csv, render_json, render_markdown,
+)
 from verilit.verify.identity import SourceRegistry
 
 
@@ -219,20 +221,26 @@ def render_run_health(result) -> None:
     if state is None:
         empty_state("No run health data", "Start a research run to populate state and usage.")
         return
-    cols = st.columns(3)
+    cols = st.columns(4)
     cols[0].text(f"Status: {state.status.value}")
     cols[1].text(f"Run ID: {state.run_id}")
     cols[2].text(f"Sources: {len(state.papers)}")
+    cols[3].text(f"Model / tool calls: {state.usage.llm_call_count} / {state.usage.tool_call_count}")
     st.caption(
         f"Papers retrieved: {state.usage.papers_retrieved} · "
         f"Claims extracted: {state.usage.claims_extracted} · "
         f"Claims verified: {state.usage.claims_verified}"
     )
     st.caption(
-        "Measured prompt/completion tokens: "
+        "Measured prompt/completion/total tokens: "
         f"{state.usage.prompt_tokens if state.usage.prompt_tokens is not None else 'unknown'} / "
-        f"{state.usage.completion_tokens if state.usage.completion_tokens is not None else 'unknown'}"
+        f"{state.usage.completion_tokens if state.usage.completion_tokens is not None else 'unknown'} / "
+        f"{state.usage.total_tokens_used if state.usage.total_tokens_used is not None else 'unknown'}"
     )
+    if state.warnings:
+        st.markdown("**Run warnings**")
+        for warning in state.warnings:
+            st.warning(warning)
     trace = getattr(result, "trace", None)
     if trace:
         with st.expander("Trace and incidents"):
@@ -262,4 +270,18 @@ def render_downloads(result, registry: SourceRegistry) -> None:
         file_name="verilit_research_brief.json",
         mime="application/json",
         key="download_json",
+    )
+    st.download_button(
+        "Download evidence ledger (CSV)",
+        data=render_evidence_ledger_csv(result, registry),
+        file_name="verilit_evidence_ledger.csv",
+        mime="text/csv",
+        key="download_evidence_ledger",
+    )
+    st.download_button(
+        "Download run audit manifest (JSON)",
+        data=render_audit_manifest(result, registry),
+        file_name="verilit_run_manifest.json",
+        mime="application/json",
+        key="download_audit_manifest",
     )

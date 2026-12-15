@@ -16,9 +16,12 @@ def test_wilson_interval_bounds():
 def test_offline_evaluation_runner_is_reproducible():
     first = run()
     second = run()
-    assert first["evaluation_version"] == "m7-v1"
-    assert first["mode"] == "OFFLINE_DEMO_FIXTURE"
-    assert first["measured_token_usage"] == "unknown"
-    assert first["plain_granite_baseline"] == "unavailable"
-    assert first["sample_size_n"] == 10
+    assert first["evaluation_version"] == "m7-v2"
+    assert first["mode"] == "OFFLINE_DEMO_FIXTURE_SMOKE"
+    assert first["measured_token_usage"] == "unknown_no_live_calls"
+    assert first["plain_granite_baseline"].startswith("not_run")
+    assert first["question_catalogue_count"] == 10
+    assert first["question_catalogue_status"] == "prepared_not_evaluated"
+    assert first["fixture_replays"] == 1
+    assert first["unique_fixture_cases"] == 1
     assert first["rows"] == second["rows"]

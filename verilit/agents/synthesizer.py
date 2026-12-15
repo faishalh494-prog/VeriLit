@@ -205,38 +205,36 @@ class GroundedSynthesizer:
                     continue
                 if not ids:
                     continue
-                if any(i not in [
-                    claim.claim_id if claim.claim_id is not None else original_index
-                    for original_index, (_, claim, _) in enumerate(eligible)
-                ] for i in ids):
+                id_to_claim = {
+                    (claim.claim_id if claim.claim_id is not None else local_id): (claim, assessment)
+                    for local_id, (_, claim, assessment) in enumerate(eligible)
+                }
+                if any(claim_id not in id_to_claim for claim_id in ids):
                     continue
                 source_ids = []
                 claim_texts = []
                 for claim_id in ids:
-                    claim = next(
-                        (
-                            item[1]
-                            for item in eligible
-                            if (item[1].claim_id if item[1].claim_id is not None else
-                                eligible.index(item)) == claim_id
-                        ),
-                        None,
-                    )
-                    if claim is None:
-                        continue
+                    claim = id_to_claim[claim_id][0]
                     claim_texts.append(claim.claim_text)
                     if claim.source_paper_id not in source_ids:
                         source_ids.append(claim.source_paper_id)
                 semantic_limitation = any(
-                    eligible[i][2] is not None
-                    and eligible[i][2].support in {
+                    id_to_claim[claim_id][1] is not None
+                    and id_to_claim[claim_id][1].support in {
                         SemanticSupport.PARTIALLY_SUPPORTED,
                         SemanticSupport.NOT_ASSESSED,
                     }
-                    for i in ids
+                    for claim_id in ids
                 )
                 if semantic_limitation:
-                    limitations.append("Semantic support was partial or not assessed.")
+                    for claim_id in ids:
+                        entry = id_to_claim.get(claim_id)
+                        if entry is None or entry[1] is None:
+                            continue
+                        if entry[1].support == SemanticSupport.NOT_ASSESSED:
+                            limitations.append("Semantic support was not assessed for at least one included claim.")
+                        elif entry[1].support == SemanticSupport.PARTIALLY_SUPPORTED:
+                            limitations.append("At least one included claim received partial semantic support.")
                 statements.append(EvidenceStatement(
                     text=text,
                     claim_ids=ids,
@@ -246,9 +244,11 @@ class GroundedSynthesizer:
                 ))
             if not statements:
                 return None
-            qualification = data.get("qualifications_and_limitations")
-            if not isinstance(qualification, str):
-                qualification = " ".join(dict.fromkeys(limitations))
+            # Limitations are system-authored, not model-authored. The model
+            # cannot add unsupported methodology or scope claims here.
+            qualification = " ".join(dict.fromkeys(limitations)) or (
+                "Evidence is limited to retrieved paper abstracts; no full-text analysis was performed."
+            )
             return LiteratureBrief(
                 research_question=research_question,
                 thematic_summary=summary,

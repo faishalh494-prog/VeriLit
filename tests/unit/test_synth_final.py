@@ -251,3 +251,95 @@ def test_safe_abstention_helper():
     brief = safe_abstention("What dose was used?", "No approved claims.")
     assert brief.is_abstention
     assert brief.approved_claim_count == 0
+
+
+def test_final_rejects_unsupported_thematic_summary_even_when_evidence_statement_is_valid():
+    report = GroundedSynthesizer().synthesize(
+        "What dose was used?", [make_claim()], [accepted_result()], [assessment()], make_registry()
+    )
+    report.thematic_summary = "The intervention reduced mortality by 50 percent across all populations."
+    result = FinalReportValidator().validate(report, make_registry(), [0], [make_claim()])
+    assert not result.valid
+    assert any("thematic_summary" in error for error in result.errors)
+
+
+def test_final_rejects_unsupported_overview():
+    report = GroundedSynthesizer().synthesize(
+        "What dose was used?", [make_claim()], [accepted_result()], [assessment()], make_registry()
+    )
+    report.overview = "The intervention eliminated all adverse events."
+    result = FinalReportValidator().validate(report, make_registry(), [0], [make_claim()])
+    assert not result.valid
+    assert any("overview" in error for error in result.errors)
+
+
+def test_final_rejects_unsupported_comparison_and_conclusion_fields():
+    report = GroundedSynthesizer().synthesize(
+        "What dose was used?", [make_claim()], [accepted_result()], [assessment()], make_registry()
+    )
+    report.agreements = ["All studies independently confirmed a 50 percent mortality reduction."]
+    report.differences = ["The placebo group had zero adverse events."]
+    result = FinalReportValidator().validate(report, make_registry(), [0], [make_claim()])
+    assert not result.valid
+
+
+def test_final_rejects_rejected_claim_leakage_in_summary():
+    report = GroundedSynthesizer().synthesize(
+        "What dose was used?", [make_claim()], [accepted_result()], [assessment()], make_registry()
+    )
+    rejected_text = "The experimental therapy cured every participant across all clinical sites."
+    report.thematic_summary = rejected_text
+    rejected = VerificationResult(
+        claim_text=rejected_text,
+        source_paper_id="W123",
+        outcome=VerificationOutcome.REJECTED,
+        claim_id="R0001",
+    )
+    result = FinalReportValidator().validate(
+        report, make_registry(), [0], [make_claim()],
+        rejected_claim_ids=["R0001"], verification_results=[accepted_result(), rejected],
+    )
+    assert not result.valid
+
+
+def test_final_rejects_claim_span_that_does_not_match_registered_abstract():
+    claim = make_claim()
+    claim.evidence_span.char_start = 1
+    report = GroundedSynthesizer().synthesize(
+        "What dose was used?", [make_claim()], [accepted_result()], [assessment()], make_registry()
+    )
+    result = FinalReportValidator().validate(report, make_registry(), [0], [claim])
+    assert not result.valid
+    assert any("evidence span" in error for error in result.errors)
+
+
+def test_final_rejects_unapproved_factual_limitations():
+    report = GroundedSynthesizer().synthesize(
+        "What dose was used?", [make_claim()], [accepted_result()], [assessment()], make_registry()
+    )
+    report.qualifications_and_limitations = "The trial included 900 participants and lasted 18 months."
+    result = FinalReportValidator().validate(report, make_registry(), [0], [make_claim()])
+    assert not result.valid
+
+
+def test_final_rejects_report_without_approved_claim_records():
+    report = LiteratureBrief(
+        research_question="What dose was used?",
+        thematic_summary="The dose was 200mg.",
+        evidence_statements=[{
+            "text": "The dose was 200mg.",
+            "claim_ids": [0],
+            "source_paper_ids": ["W123"],
+        }],
+    )
+    result = FinalReportValidator().validate(report, make_registry(), [0], None)
+    assert not result.valid
+
+
+def test_final_rejects_untrusted_doi_in_narrative():
+    report = GroundedSynthesizer().synthesize(
+        "What dose was used?", [make_claim()], [accepted_result()], [assessment()], make_registry()
+    )
+    report.thematic_summary = "The dose was 200mg. See DOI 10.9999/fabricated."
+    result = FinalReportValidator().validate(report, make_registry(), [0], [make_claim()])
+    assert not result.valid

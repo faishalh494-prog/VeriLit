@@ -41,6 +41,7 @@ def test_demo_mode_loads_without_credentials(monkeypatch):
     assert cfg.max_runs_per_session == 3
     assert cfg.daily_run_cap == 20
     assert cfg.run_token_budget == 8000
+    assert cfg.tool_call_cap == 6
 
 
 # ---------------------------------------------------------------------------

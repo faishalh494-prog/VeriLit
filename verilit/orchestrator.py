@@ -14,6 +14,7 @@ from verilit.models import ResearchRequest
 from verilit.security.guards import guard_question
 from verilit.security.injection import scan_injection
 from verilit.observability.trace import ResearchTrace
+from verilit.observability.usage import RuntimeBudgetExceeded
 
 
 @dataclass
@@ -43,6 +44,7 @@ class Orchestrator:
         demo_mode: bool = False,
         config=None,
         session_id: str = "default",
+        run_limit_tracker=None,
     ) -> None:
         self.registry = registry
         self.verifier = verifier or DeterministicVerifier(registry)
@@ -55,7 +57,47 @@ class Orchestrator:
         self.demo_mode = demo_mode
         self.config = config
         self.session_id = session_id
-        self.run_limit_tracker = None
+        self.run_limit_tracker = run_limit_tracker
+        self.runtime_budget = None
+
+    def _attach_runtime_budget(self, budget) -> None:
+        """Attach one per-run budget to every injected provider client."""
+        self.runtime_budget = budget
+        seen: set[int] = set()
+        for agent in (self.planner, self.reader, self.judge, self.synthesizer):
+            client = getattr(agent, "_client", None) if agent is not None else None
+            if client is None or id(client) in seen:
+                continue
+            seen.add(id(client))
+            try:
+                client.runtime_budget = budget
+            except Exception:
+                # Non-IBM test doubles may be immutable. They remain offline
+                # fixtures and do not constitute a live provider acceptance.
+                continue
+
+    def _record_usage(self, state: RunState) -> None:
+        budget = self.runtime_budget
+        if budget is not None:
+            state.usage.llm_call_count = budget.calls
+            state.usage.tool_call_count = budget.tool_calls
+            # None means the provider did not return measured usage. Never
+            # turn missing telemetry into a misleading measured zero.
+            state.usage.total_tokens_used = budget.measured_tokens if budget.measured_tokens > 0 else None
+        client = None
+        for agent in (self.planner, self.reader, self.judge, self.synthesizer):
+            candidate = getattr(agent, "_client", None) if agent is not None else None
+            if candidate is not None and hasattr(candidate, "usage_records"):
+                client = candidate
+                break
+        if client is not None:
+            responses = list(client.usage_records)
+            prompt_values = [r.input_token_count for r in responses]
+            completion_values = [r.generated_token_count for r in responses]
+            if responses and all(value is not None for value in prompt_values):
+                state.usage.prompt_tokens = sum(prompt_values)
+            if responses and all(value is not None for value in completion_values):
+                state.usage.completion_tokens = sum(completion_values)
 
     def run_research(self, request: ResearchRequest) -> M5PipelineResult:
         state = RunState(request=request)
@@ -66,7 +108,18 @@ class Orchestrator:
             self.run_limit_tracker = RunLimitTracker(
                 getattr(self.config, "max_runs_per_session", 3),
                 getattr(self.config, "daily_run_cap", 20),
+                db_path=getattr(self.config, "run_limit_db_path", ".verilit/run_limits.sqlite3"),
             )
+        if not self.demo_mode and self.config is not None:
+            from verilit.observability.usage import RuntimeBudget
+            budget = RuntimeBudget(
+                token_budget=getattr(self.config, "run_token_budget", 8000),
+                model_call_cap=getattr(self.config, "model_call_cap", 12),
+                stage_step_cap=getattr(self.config, "stage_step_cap", 20),
+                elapsed_seconds=getattr(self.config, "elapsed_seconds", 300.0),
+                tool_call_cap=getattr(self.config, "tool_call_cap", 6),
+            )
+            self._attach_runtime_budget(budget)
         if self.run_limit_tracker is not None and not self.run_limit_tracker.can_start():
             state.transition(RunStatus.ABORTED)
             from verilit.models import LiteratureBrief
@@ -87,29 +140,6 @@ class Orchestrator:
         if self.run_limit_tracker is not None:
             self.run_limit_tracker.record_run()
         reformulation_count = 0
-        if not self.demo_mode and self.config is not None:
-            remaining = getattr(self.config, "run_token_budget", 0)
-            if remaining < 15000:
-                state.transition(RunStatus.ABORTED)
-                from verilit.models import LiteratureBrief
-                brief = LiteratureBrief(
-                    research_question=request.question,
-                    thematic_summary="No live research run was started.",
-                    overview="No live research run was started.",
-                    is_abstention=True,
-                    abstention_reason="QUOTA_LOW: remaining live token budget is below the 15,000 token safe threshold.",
-                    demo_mode=False,
-                )
-                trace.record("budget_guard", "quota_low")
-                return M5PipelineResult(
-                    brief,
-                    [],
-                    [],
-                    True,
-                    run_state=state,
-                    trace=trace,
-                    incidents=[],
-                )
         if not guard.allowed:
             state.transition(RunStatus.ABORTED)
             from verilit.models import LiteratureBrief
@@ -125,14 +155,44 @@ class Orchestrator:
             return M5PipelineResult(brief, [], [], True)
 
         state.transition(RunStatus.PLANNING)
+        plan = None
         if self.planner is not None:
-            try:
-                plan = self.planner.plan(request)
-            except Exception:
-                plan = None
+            # The production Planner uses native Granite tool calling. If the
+            # provider omits or malforms a tool call after its bounded retry,
+            # fall back to the user's original question deterministically.
+            # Test doubles/alternate planners without native tool calling may
+            # continue to provide a validated SearchPlan through plan().
+            native_tool_planner = getattr(self.planner, "plan_with_openalex_tool", None)
+            if callable(native_tool_planner):
+                try:
+                    plan = native_tool_planner(request)
+                    trace.record("planning", "native_tool_call")
+                except Exception:
+                    from verilit.models import SearchPlan, SearchQuery
+                    plan = SearchPlan(queries=[SearchQuery(
+                        query_text=request.question,
+                        rationale="Deterministic fallback after no valid OpenAlex tool call.",
+                    )])
+                    trace.record("planning", "deterministic_tool_fallback")
+            else:
+                try:
+                    plan = self.planner.plan(request)
+                    trace.record("planning", "validated_plan")
+                except Exception:
+                    from verilit.models import SearchPlan, SearchQuery
+                    plan = SearchPlan(queries=[SearchQuery(
+                        query_text=request.question,
+                        rationale="Deterministic fallback after planner validation failure.",
+                    )])
+                    trace.record("planning", "deterministic_plan_fallback")
         else:
-            plan = None
-        trace.record("planning", "completed" if plan is not None else "fallback")
+            from verilit.models import SearchPlan, SearchQuery
+            plan = SearchPlan(queries=[SearchQuery(
+                query_text=request.question,
+                rationale="Deterministic fallback because no Planner is configured.",
+            )])
+            trace.record("planning", "deterministic_no_planner_fallback")
+        state.search_plan = plan
 
         state.transition(RunStatus.DISCOVERING)
         papers = []
@@ -140,18 +200,32 @@ class Orchestrator:
             queries = [q.query_text for q in plan.queries] if plan is not None else [request.question]
             for query in queries[:3]:
                 try:
+                    if self.runtime_budget is not None:
+                        self.runtime_budget.reserve_tool_call()
                     found = self.discover_fn(query, registry=self.registry)
                     papers.extend(found)
-                except Exception:
+                except RuntimeBudgetExceeded:
+                    state.add_warning("DISCOVERY_PARTIAL: external tool-call budget exhausted.")
+                    trace.record("discovery", "tool_budget_exhausted")
+                    break
+                except Exception as exc:
+                    state.add_warning(f"DISCOVERY_QUERY_FAILED:{type(exc).__name__}")
+                    trace.record("discovery_query", "partial" if papers else "failed")
                     continue
             if len(papers) < 2 and reformulation_count == 0:
                 reformulation_count = 1
                 reformulated_query = f"{request.question} evidence study"
                 try:
+                    if self.runtime_budget is not None:
+                        self.runtime_budget.reserve_tool_call()
                     found = self.discover_fn(reformulated_query, registry=self.registry)
                     papers.extend(found)
-                except Exception:
-                    pass
+                except RuntimeBudgetExceeded:
+                    state.add_warning("DISCOVERY_PARTIAL: reformulation skipped by tool-call budget.")
+                    trace.record("coverage_reformulation", "tool_budget_exhausted")
+                except Exception as exc:
+                    state.add_warning(f"DISCOVERY_REFORMULATION_FAILED:{type(exc).__name__}")
+                    trace.record("coverage_reformulation", "failed")
                 trace.record("coverage_reformulation", "attempted")
         elif self.demo_mode:
             from verilit.tools.openalex import reconstruct_abstract
@@ -172,41 +246,44 @@ class Orchestrator:
         state.transition(RunStatus.READING)
         claims = []
         if self.reader is not None:
-            if hasattr(self.reader, "read_papers"):
-                for result in self.reader.read_papers(safe_papers[:6]):
-                    claims.extend(result.claims)
-            elif hasattr(self.reader, "read_paper"):
-                for paper in safe_papers[:6]:
-                    claims.extend(self.reader.read_paper(paper).claims)
-        else:
-            if self.demo_mode:
-                import json
-                from pathlib import Path
-                from verilit.models import Claim, EvidenceSpan
-                demo = json.loads(
-                    (Path("tests") / "fixtures" / "granite" / "reader.json").read_text(encoding="utf-8")
-                )
+            try:
+                if hasattr(self.reader, "read_papers"):
+                    for paper_result in self.reader.read_papers(safe_papers[:6]):
+                        claims.extend(paper_result.claims)
+                elif hasattr(self.reader, "read_paper"):
+                    for paper in safe_papers[:6]:
+                        claims.extend(self.reader.read_paper(paper).claims)
+            except Exception as exc:  # noqa: BLE001
+                # A provider/budget failure yields a safe partial run and
+                # subsequent abstention, never fabricated fixture claims.
+                state.add_warning(f"Evidence Reader unavailable: {type(exc).__name__}.")
+                trace.record("reading", f"aborted:{type(exc).__name__}")
                 claims = []
-                for item in demo["claims"]:
-                    paper = safe_papers[0] if safe_papers else None
-                    if paper is None or paper.abstract is None:
-                        continue
-                    quote = item["evidence_quote"]
-                    start = paper.abstract.find(quote)
-                    if start < 0:
-                        continue
-                    claims.append(Claim(
-                        claim_text=item["claim_text"],
-                        source_paper_id=paper.openalex_id,
-                        evidence_span=EvidenceSpan(
-                            paper_openalex_id=paper.openalex_id,
-                            span_text=quote,
-                            char_start=start,
-                            char_end=start + len(quote),
-                        ),
-                    ))
-            else:
-                claims = list(state.claims)
+        elif self.demo_mode:
+            import json
+            from pathlib import Path
+            from verilit.models import Claim, EvidenceSpan
+            demo = json.loads(
+                (Path("tests") / "fixtures" / "granite" / "reader.json").read_text(encoding="utf-8")
+            )
+            for item in demo["claims"]:
+                paper = safe_papers[0] if safe_papers else None
+                if paper is None or paper.abstract is None:
+                    continue
+                quote = item["evidence_quote"]
+                start = paper.abstract.find(quote)
+                if start < 0:
+                    continue
+                claims.append(Claim(
+                    claim_text=item["claim_text"],
+                    source_paper_id=paper.openalex_id,
+                    evidence_span=EvidenceSpan(
+                        paper_openalex_id=paper.openalex_id,
+                        span_text=quote,
+                        char_start=start,
+                        char_end=start + len(quote),
+                    ),
+                ))
         state.claims = claims
         state.usage.claims_extracted = len(claims)
         trace.record("reading", "completed")
@@ -272,7 +349,7 @@ class Orchestrator:
                 claim.claim_id for claim, result in zip(claims, verification_results)
                 if result.outcome != "ACCEPTED"
             },
-            verification_results=approved_results,
+            verification_results=verification_results,
         )
         if not final.valid:
             if hasattr(self.synthesizer, "synthesize"):
@@ -293,7 +370,7 @@ class Orchestrator:
                         claim.claim_id for claim, result in zip(claims, verification_results)
                         if result.outcome != "ACCEPTED"
                     },
-                    verification_results=approved_results,
+                    verification_results=verification_results,
                 )
                 if revised_final.valid:
                     final = revised_final
@@ -305,6 +382,7 @@ class Orchestrator:
         state.literature_brief = brief
         trace.record("final_validation", "valid" if final.valid else "abstained")
         state.transition(RunStatus.COMPLETE)
+        self._record_usage(state)
         return M5PipelineResult(
             brief=brief,
             verification_results=verification_results,
@@ -436,7 +514,7 @@ class Orchestrator:
             approved_ids,
             approved_claims,
             rejected_claim_ids=rejected_ids,
-            verification_results=approved_results,
+            verification_results=verification_results,
         )
         if not final.valid:
             from verilit.models import LiteratureBrief

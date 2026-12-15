@@ -94,6 +94,8 @@ class Config:
     model_call_cap: int = 12
     stage_step_cap: int = 20
     elapsed_seconds: float = 300.0
+    tool_call_cap: int = 6
+    run_limit_db_path: str = ".verilit/run_limits.sqlite3"
 
     # Derived
     errors: list[str] = field(default_factory=list)
@@ -133,6 +135,8 @@ def load_config() -> Config:
         max_runs_per_session=_get_int("MAX_RUNS_PER_SESSION", 3),
         daily_run_cap=_get_int("DAILY_RUN_CAP", 20),
         run_token_budget=_get_int("RUN_TOKEN_BUDGET", 8000),
+        tool_call_cap=_get_int("TOOL_CALL_CAP", 6),
+        run_limit_db_path=_get("RUN_LIMIT_DB_PATH", ".verilit/run_limits.sqlite3"),
         errors=_validate(demo_mode),
     )
     return cfg

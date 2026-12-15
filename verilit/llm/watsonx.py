@@ -428,6 +428,8 @@ class GraniteClient:
         self._base_url = base_url
         self._model_id = model_id
         self._api_version = api_version
+        self.runtime_budget = None
+        self.usage_records: list[GraniteResponse] = []
 
     def generate(
         self,
@@ -471,8 +473,15 @@ class GraniteClient:
 
         attempt = 0
         last_error: Optional[Exception] = None
+        prompt_chars = len(prompt) + len(system_prompt or "")
 
         while attempt < 2:
+            reservation = None
+            if self.runtime_budget is not None:
+                reservation = self.runtime_budget.reserve_model_call(
+                    prompt_chars=prompt_chars,
+                    max_completion_tokens=max_new_tokens,
+                )
             try:
                 token = _fetch_iam_token(self._api_key)
                 raw = _call_chat(
@@ -486,10 +495,18 @@ class GraniteClient:
                     tools=tools,
                     tool_choice=tool_choice,
                 )
-                return _parse_chat_response(raw, self._model_id)
+                response = _parse_chat_response(raw, self._model_id)
+                self.usage_records.append(response)
+                if self.runtime_budget is not None and reservation is not None:
+                    self.runtime_budget.finish_model_call(
+                        reservation, response.total_token_count
+                    )
+                return response
 
             except WatsonxTransientError as exc:
                 last_error = exc
+                if self.runtime_budget is not None and reservation is not None:
+                    self.runtime_budget.finish_model_call(reservation, None)
                 if attempt == 0:
                     logger.warning(
                         "watsonx.ai transient error on attempt %d, retrying once: %s",
@@ -499,9 +516,10 @@ class GraniteClient:
                 attempt += 1
 
             except (WatsonxAuthError, WatsonxRequestError, WatsonxResponseError):
+                if self.runtime_budget is not None and reservation is not None:
+                    self.runtime_budget.finish_model_call(reservation, None)
                 raise
 
-        # Only reachable if two transient errors occurred.
         raise last_error  # type: ignore[misc]
 
 

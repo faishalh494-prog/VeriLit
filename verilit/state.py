@@ -75,7 +75,8 @@ class UsageMetadata(BaseModel):
     """Bounded usage counters for a research run."""
 
     llm_call_count: int = Field(default=0, ge=0)
-    total_tokens_used: int = Field(default=0, ge=0)
+    tool_call_count: int = Field(default=0, ge=0)
+    total_tokens_used: int | None = Field(default=None, ge=0)
     papers_retrieved: int = Field(default=0, ge=0)
     claims_extracted: int = Field(default=0, ge=0)
     claims_verified: int = Field(default=0, ge=0)

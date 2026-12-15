@@ -7,9 +7,9 @@
 
 ## Current Milestone
 
-**M9 — Release readiness — locally complete; external gates pending**
+**M9 — Submission packaging — locally prepared; external acceptance and student evidence pending**
 
-## Final verified milestone status
+## Final verified milestone status (uploaded archive baseline, packaging fixes listed below)
 
 | Milestone | Implementation | Tested locally | Live verified | Status |
 |---|---|---|---|---|
@@ -19,7 +19,7 @@
 | M3 | OpenAlex reliability | Mocked tests | No | IMPLEMENTED / LIVE_PENDING |
 | M4 | Deterministic verification | Unit suite | No | IMPLEMENTED |
 | M5 | Agents and orchestrator | Unit/integration suites | No | IMPLEMENTED / LIVE_PENDING |
-| M6 | Seven-section Streamlit UI | UI/browser review | No | IMPLEMENTED |
+| M6 | Eight-section Streamlit UI | Source reviewed; runtime UI test blocked here | No | IMPLEMENTED / UI_RUNTIME_NOT_VERIFIED |
 | M7 | Offline evaluation harness | Evaluation runner/tests | No | IMPLEMENTED / HUMAN_REVIEW_PENDING |
 | M8 | Deployment readiness | Installation/startup verification | No | BLOCKED / DEPLOYMENT_AUTH_REQUIRED |
 | M9 | Release docs/diagrams | Documentation checks | No | IMPLEMENTED |
@@ -39,11 +39,11 @@
 
 Status: implementation complete; screenshot review performed with the integrated browser at desktop and narrow widths.
 
-- Replaced the legacy direct pipeline entry with the VeriLit seven-section workspace shell.
+- Replaced the legacy direct pipeline entry with the VeriLit eight-section workspace shell, including Overview.
 - DEMO_MODE runs fixture-backed `Orchestrator.run_demo()` only and clearly labels output.
 - Live execution remains disabled when IBM credentials are unavailable.
 - Added Plan Trace, Sources, Claims & Evidence, Final Report, Verification Dashboard, Run Health and Downloads.
-- Added markdown/JSON exports from report data.
+- Added Markdown/JSON report exports, per-claim CSV Evidence Ledger, and sanitized JSON Run Audit Manifest.
 - Added Streamlit UI tests and actual browser screenshots for desktop and narrow layouts.
 
 ## M7–M9 Final Status
@@ -56,9 +56,9 @@ Status: implementation complete; screenshot review performed with the integrated
 
 ## Final test evidence
 
-- Unit suite: `286 passed`
-- Integration suite: `9 passed`
-- Offline M7 evaluation: `m7-v1`, 10 questions, 10/10 fixture reports locally accepted
+- Unit suite: `300 passed` (non-UI; Streamlit UI test module excluded in this packaging environment)
+- Integration suite: `11 passed`
+- Offline M7 evaluation: `m7-v2`, one deterministic fixture smoke run; 10-question catalogue prepared but not evaluated
 - Human claim-support precision: unknown
 - Measured live token usage: unknown
 - Production secret scan: clean at the latest pre-commit review
@@ -491,3 +491,40 @@ pytest tests/unit/ --cov=verilit --cov-report=term-missing
 ---
 
 _Last updated: M3 — Granite Client + Research Planner, 14 December 2026_
+
+
+## Current packaging pass — 2026-12-15
+
+The uploaded project archive was re-tested and the final-report validator, usage accounting, runtime budget, native planner fallback, evidence ledger and audit manifest were reviewed. The production orchestrator now attempts the bounded Granite `openalex_search` tool-call path, then falls back deterministically to the original research question if the tool call is absent/invalid. OpenAlex discovery requests are charged against a separate tool-call cap. Partial discovery failures are surfaced as sanitized run warnings while previously retrieved sources remain available. Provider token usage stays unknown when the provider does not report it.
+
+Latest offline checks in this packaging pass: 300 non-UI unit tests passed; 11 integration tests passed; compileall passed; the single-fixture M7 smoke runner completed. Evidence-ledger and audit-manifest exports have dedicated tests. UI tests are not included in the non-UI count because Streamlit was unavailable for installation in this environment. No live IBM/OpenAlex calls were performed.
+
+The M7 runner is intentionally labelled as one deterministic fixture smoke test. The ten-question catalogue is prepared but not evaluated. Live Granite baseline, live model usage/latency, and human review metrics remain unknown.
+
+Internship learning mapping is documented in `docs/INTERNSHIP_LEARNING_IMPACT.md`. IBM submission template mapping and missing Bob/certificate evidence are documented in `docs/IBM_COMPLIANCE.md`.
+
+
+## Final packaging pass — 2026-12-15 (post-export verification)
+
+- Non-UI unit tests: `300 passed`.
+- Integration tests: `11 passed`.
+- `python -m eval.evaluate`: completed; `m7-v2` is one offline fixture smoke only, not a ten-question or live model evaluation.
+- `python -m compileall -q app.py verilit eval`: passed.
+- `git -c core.whitespace=cr-at-eol diff --check`: passed.
+- Added CSV Evidence Ledger and sanitized JSON Run Audit Manifest exports with regression tests.
+- The project UI has eight sections. Streamlit UI/AppTest and browser interaction checks were not independently rerun in this packaging environment because Streamlit could not be installed.
+- Session run limits are session-scoped; daily run counts are stored in local SQLite and shared across sessions that use the same filesystem. This is not a distributed multi-instance quota service.
+- No live IBM, OpenAlex, human review, or public deployment verification was performed.
+- This packaging copy is not committed or pushed; the included Git metadata points to the uploaded archive's original HEAD.
+
+
+## Final local verification after persistent run-limit and export changes — 2026-12-15
+
+- Non-UI unit suite: `300 passed`.
+- Integration suite: `11 passed`.
+- M7 runner: one deterministic fixture smoke, not a live evaluation.
+- Python compileall: passed.
+- CRLF-aware Git whitespace check: passed.
+- UI runtime/AppTest not run in this packaging environment because Streamlit was unavailable.
+- Live IBM, OpenAlex, human review, GitHub-public access and Streamlit Cloud deployment remain unverified.
+- This final packaging copy has not been committed or pushed; its source history reflects the uploaded ZIP baseline.

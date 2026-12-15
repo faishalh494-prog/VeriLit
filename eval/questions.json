@@ -1,5 +1,5 @@
 {
-  "evaluation_version": "m7-v1",
+  "evaluation_version": "m7-v2",
   "questions": [
     {"id":"Q001","question":"Does caffeine improve sustained attention in controlled studies?","expected_subtopics":["population","dose","control","attention"],"reference_sources":[],"expected_evidence_behavior":"At least one exact verified span.","known_limitations":["Abstract-only fixture evaluation"]},
     {"id":"Q002","question":"How do vision transformers perform for agricultural disease detection?","expected_subtopics":["dataset","metric","model","comparison"],"reference_sources":[],"expected_evidence_behavior":"Abstain if no accepted claims remain.","known_limitations":["No live literature fixture"]},
