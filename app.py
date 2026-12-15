@@ -221,7 +221,6 @@ if section == "Overview":
         submitted = st.form_submit_button(
             "Run fixture research" if demo_mode else "Start IBM Granite research",
             type="primary",
-            disabled=not question.strip(),
         )
     if submitted:
         _start_research(question)
